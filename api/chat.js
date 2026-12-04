@@ -40,10 +40,27 @@ export default async function handler(req, res) {
       model: "nvidia/nemotron-3.5-lightning-free",
       system: SYSTEM + (localContext ? "\n\nContexto local informado pelo Doos (não presumir outros acessos):\n" + localContext : ""),
       messages: safeMessages,
-      maxOutputTokens: 700,
+      maxOutputTokens: 2200,
       temperature: 0.5,
     });
-    res.status(200).json({ text: result.text, model: "nvidia/nemotron-3.5-lightning-free" });
+    const answer = typeof result.text === "string" ? result.text.trim() : "";
+    if (!answer) {
+      console.error("Doos AI returned empty text:", {
+        finishReason: result.finishReason,
+        usage: result.usage,
+        model: "nvidia/nemotron-3.5-lightning-free",
+      });
+      res.status(502).json({
+        error: "O modelo terminou sem produzir texto. Tente novamente; se persistir, vamos trocar o modelo.",
+        diagnostic: { finishReason: result.finishReason || "unknown" },
+      });
+      return;
+    }
+    res.status(200).json({
+      text: answer,
+      model: "nvidia/nemotron-3.5-lightning-free",
+      finishReason: result.finishReason,
+    });
   } catch (error) {
     const detail = String(error?.message || "");
     console.error("Doos AI request failed:", detail || error);
