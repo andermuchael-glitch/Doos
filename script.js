@@ -17,6 +17,7 @@
     vault:{title:'Cofre seguro',icon:'🔐',w:650,h:560},
     gallery:{title:'Galeria',icon:'🖼️',w:820,h:600},
     music:{title:'Música',icon:'🎧',w:620,h:500},
+    radio:{title:'Rádio',icon:'📻',w:760,h:600},
     notifications:{title:'Notificações',icon:'🔔',w:560,h:500},
     doosai:{title:'Doos AI',icon:'✦',w:760,h:620},
 
@@ -113,6 +114,7 @@
     if(name==='vault')return vaultApp(root);
     if(name==='gallery')return galleryApp(root,id);
     if(name==='music')return musicApp(root,id);
+    if(name==='radio')return radioApp(root,id);
     if(name==='notifications')return notificationsApp(root);
     if(name==='doosai')return doosAI(root,id);
   }
@@ -266,7 +268,7 @@
     $('#contact-form',root).onsubmit=async e=>{e.preventDefault();contacts.push({id:uid(),name:$('#contact-name',root).value.trim(),phone:$('#contact-phone',root).value.trim(),email:$('#contact-email',root).value.trim()});await save();e.target.reset();draw();notify('Contato salvo.');notifyCenter('Contato adicionado','Um novo contato foi salvo no Doos.');};
     $('#contact-search',root).oninput=draw;draw();
   }
-  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos'],['doosai','✦','Doos AI','Assistente híbrido online e offline'],['games','🎮','Doos Arcade','Jogos funcionais: memória, jogo da velha e Snake']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
+  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['radio','📻','Rádio Brasil','100 rádios brasileiras com reprodução ao vivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos'],['doosai','✦','Doos AI','Assistente híbrido online e offline'],['games','🎮','Doos Arcade','Jogos funcionais: memória, jogo da velha e Snake']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
 
 
   async function notifyCenter(title,message){
@@ -304,6 +306,66 @@
     $('#gallery-import',root).onchange=async e=>{for(const file of e.target.files){if(!file.type.startsWith('image/'))continue;if(file.size>12*1024*1024){notify(file.name+' excede 12 MB.');continue;}const record={id:uid(),name:file.name,type:'file',mime:file.type,parent:'root',blob:file,updated:Date.now()};await put('files',record);files.push(record);}await draw();};
     await draw();
   }
+
+  function radioApp(root,id){
+    let stations=[],active=null,favorites=new Set(JSON.parse(localStorage.getItem('doos_radio_favorites')||'[]')),filter='Todas',query='',loading=true;
+    const api='https://de1.api.radio-browser.info/json';
+    root.innerHTML=`<div class="radio-app">
+      <header class="radio-header"><div><span class="music-kicker">DOOS SOUND • AO VIVO</span><h2>Rádio Brasil</h2><p>Estações brasileiras para ouvir na hora</p></div><span class="radio-count" id="radio-count">Carregando…</span></header>
+      <section class="radio-now"><div class="radio-art">📻<span class="radio-live-dot"></span></div><div class="radio-now-info"><small>TOCANDO AGORA</small><strong id="radio-current-name">Escolha uma rádio</strong><span id="radio-current-meta">Toque em uma estação para começar</span><div class="radio-controls"><button id="radio-toggle" aria-label="Reproduzir ou pausar">▶</button><button id="radio-stop" aria-label="Parar">■</button><span id="radio-status">Pronto para ouvir</span></div></div></section>
+      <audio id="radio-audio" preload="none" playsinline></audio>
+      <div class="radio-search"><input id="radio-search" type="search" placeholder="Buscar rádio, cidade ou estilo…" aria-label="Buscar rádios"><button id="radio-reload" title="Atualizar lista">↻</button></div>
+      <nav class="radio-filters"><button class="active" data-radio-filter="Todas">Todas</button><button data-radio-filter="Favoritas">♥ Favoritas</button><button data-radio-filter="Pop">Pop</button><button data-radio-filter="Sertanejo">Sertanejo</button><button data-radio-filter="Gospel">Gospel</button><button data-radio-filter="Rock">Rock</button><button data-radio-filter="Notícias">Notícias</button></nav>
+      <div class="radio-list" id="radio-list"><div class="radio-loading">Buscando as rádios brasileiras…</div></div>
+      <p class="radio-footnote">Ranking por popularidade de cliques no diretório Radio Browser. A disponibilidade depende da transmissão de cada emissora e da conexão com a internet.</p>
+    </div>`;
+    const audio=$('#radio-audio',root),list=$('#radio-list',root);
+    function saveFav(){localStorage.setItem('doos_radio_favorites',JSON.stringify([...favorites]));}
+    function category(st){const tags=(st.tags||'').toLowerCase();if(/sertanejo|country/.test(tags))return 'Sertanejo';if(/gospel|religious|christian/.test(tags))return 'Gospel';if(/rock/.test(tags))return 'Rock';if(/news|noticia|journal/.test(tags))return 'Notícias';if(/pop|hits/.test(tags))return 'Pop';return (st.tags||'Brasil').split(',')[0]||'Brasil';}
+    function filtered(){return stations.filter(st=>{const hay=[st.name,st.state,st.tags].join(' ').toLowerCase();const match=!query||hay.includes(query.toLowerCase());const fav=filter!=='Favoritas'||favorites.has(st.stationuuid);const cat=['Pop','Sertanejo','Gospel','Rock','Notícias'].includes(filter)?category(st)===filter:true;return match&&fav&&cat;});}
+    function render(){
+      list.replaceChildren();const rows=filtered();$('#radio-count',root).textContent=stations.length+' estações';
+      if(!rows.length){const p=document.createElement('p');p.className='radio-loading';p.textContent=loading?'Carregando rádios…':'Nenhuma rádio encontrada nesta seleção.';list.append(p);return;}
+      const frag=document.createDocumentFragment();
+      rows.forEach((st,index)=>{const card=document.createElement('article');card.className='radio-station'+(active?.stationuuid===st.stationuuid?' playing':'');
+        const play=document.createElement('button');play.className='radio-station-play';play.type='button';play.textContent=active?.stationuuid===st.stationuuid&&!audio.paused?'Ⅱ':'▶';play.setAttribute('aria-label','Ouvir '+st.name);
+        const info=document.createElement('div');info.className='radio-station-info';const name=document.createElement('strong');name.textContent=st.name;const meta=document.createElement('small');meta.textContent=[st.state||'Brasil',category(st),st.bitrate?st.bitrate+' kbps':''].filter(Boolean).join(' • ');info.append(name,meta);
+        const fav=document.createElement('button');fav.className='radio-fav'+(favorites.has(st.stationuuid)?' active':'');fav.type='button';fav.textContent=favorites.has(st.stationuuid)?'♥':'♡';fav.setAttribute('aria-label','Favoritar '+st.name);
+        play.onclick=()=>playStation(st);fav.onclick=()=>{if(favorites.has(st.stationuuid))favorites.delete(st.stationuuid);else favorites.add(st.stationuuid);saveFav();render();};card.append(play,info,fav);frag.append(card);
+      });list.append(frag);
+    }
+    async function playStation(st){
+      active=st;$('#radio-current-name',root).textContent=st.name;$('#radio-current-meta',root).textContent=[st.state||'Brasil',category(st),st.bitrate?st.bitrate+' kbps':''].filter(Boolean).join(' • ');$('#radio-status',root).textContent='Conectando…';render();
+      try{
+        audio.pause();audio.src=st.url_resolved||st.url;audio.load();await audio.play();
+        $('#radio-status',root).textContent='Ao vivo';$('#radio-toggle',root).textContent='Ⅱ';
+        fetch(api+'/url/'+encodeURIComponent(st.stationuuid),{method:'GET',mode:'cors'}).catch(()=>{});
+      }catch(e){$('#radio-status',root).textContent='Não foi possível reproduzir';$('#radio-toggle',root).textContent='▶';notify('Esta rádio pode estar fora do ar ou bloquear reprodução no navegador. Tente outra estação.');}
+      render();
+    }
+    async function loadStations(){
+      loading=true;$('#radio-status',root).textContent='Atualizando estações…';render();
+      try{
+        const endpoints=['https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/BR?order=clickcount&reverse=true&limit=300&hidebroken=true','https://nl1.api.radio-browser.info/json/stations/bycountrycodeexact/BR?order=clickcount&reverse=true&limit=300&hidebroken=true'];
+        let data=null,lastError=null;
+        for(const url of endpoints){try{const response=await fetch(url,{headers:{'Accept':'application/json'}});if(!response.ok)throw Error('HTTP '+response.status);data=await response.json();if(Array.isArray(data)&&data.length)break;}catch(e){lastError=e;}}
+        if(!Array.isArray(data)||!data.length)throw lastError||Error('Nenhuma estação retornada');
+        const seen=new Set();stations=data.filter(st=>st.stationuuid&&(st.url_resolved||st.url)&&st.lastcheckok!==0&&!seen.has(st.stationuuid)&&seen.add(st.stationuuid)).slice(0,100);
+        loading=false;render();$('#radio-status',root).textContent='Selecione uma estação';
+      }catch(e){loading=false;list.innerHTML='<div class="radio-loading">Não foi possível carregar as rádios. Verifique sua internet e toque em Atualizar.<br><small>'+escapeHTML(e.message||'Erro de conexão')+'</small></div>';$('#radio-count',root).textContent='Sem conexão';}
+    }
+    $('#radio-search',root).oninput=e=>{query=e.target.value.trim();render();};
+    root.querySelectorAll('[data-radio-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.radioFilter;root.querySelectorAll('[data-radio-filter]').forEach(x=>x.classList.toggle('active',x===b));render();});
+    $('#radio-reload',root).onclick=loadStations;
+    $('#radio-toggle',root).onclick=()=>{if(!active){if(stations[0])playStation(stations[0]);return;}if(audio.paused)audio.play().then(()=>{$('#radio-status',root).textContent='Ao vivo';$('#radio-toggle',root).textContent='Ⅱ';}).catch(()=>notify('Não foi possível retomar a rádio.'));else audio.pause();};
+    $('#radio-stop',root).onclick=()=>{audio.pause();audio.removeAttribute('src');audio.load();$('#radio-status',root).textContent='Reprodução parada';$('#radio-toggle',root).textContent='▶';render();};
+    audio.onplaying=()=>{$('#radio-status',root).textContent='Ao vivo';$('#radio-toggle',root).textContent='Ⅱ';render();};
+    audio.onpause=()=>{$('#radio-toggle',root).textContent='▶';render();};
+    audio.onerror=()=>{$('#radio-status',root).textContent='Falha no sinal';$('#radio-toggle',root).textContent='▶';};
+    state.windows.get(id).cleanup=()=>{audio.pause();audio.removeAttribute('src');audio.load();};
+    loadStations();
+  }
+
   function musicApp(root,id){
     let tracks=[],current=-1,urls=[],shuffle=false,repeat=false;
     root.innerHTML='<div class="music-player"><div class="music-topline"><div><span class="music-kicker">DOOS SOUND</span><h2>Seu espaço musical</h2><p>Uma experiência de áudio local</p></div><label class="music-add">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*" multiple hidden></label></div><section class="music-hero"><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="music-now"><span class="music-kicker">TOCANDO AGORA</span><h3 id="music-title">Nenhuma faixa selecionada</h3><p id="music-subtitle">Adicione músicas do seu dispositivo para começar</p><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">BIBLIOTECA</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><button id="music-clear" class="music-clear">Limpar lista</button></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Sua biblioteca está vazia</strong><span>Adicione arquivos MP3, WAV, OGG ou outros formatos de áudio.</span></div></div></section><p class="music-privacy">🔒 Reprodução local • Seus arquivos de áudio não são enviados para a nuvem.</p><audio id="music-audio" preload="metadata"></audio></div>';
