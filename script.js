@@ -1,605 +1,178 @@
-// GrokOS - Sistema Operacional Web Completo v1.1
-let windows = {};
-let windowCounter = 0;
-let zIndex = 100;
-let currentUser = localStorage.getItem('grokos_user') || "Usuário";
+/* Doos OS 2.0 — lightweight browser desktop. No framework or external runtime. */
+(() => {
+  'use strict';
+  const $ = (s, r=document) => r.querySelector(s);
+  const $$ = (s, r=document) => [...r.querySelectorAll(s)];
+  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
+  const apps = {
+    explorer:{title:'Arquivos',icon:'📁',w:760,h:520},
+    notepad:{title:'Bloco de notas',icon:'📝',w:650,h:480},
+    tasks:{title:'Tarefas',icon:'✅',w:560,h:460},
+    calculator:{title:'Calculadora',icon:'🧮',w:340,h:470},
+    terminal:{title:'Terminal',icon:'⌨️',w:600,h:400},
+    settings:{title:'Configurações',icon:'⚙️',w:650,h:500},
+    about:{title:'Sobre o Doos',icon:'ℹ️',w:480,h:340},
 
-// Boot sequence
-window.addEventListener('load', () => {
-    setTimeout(() => {
-        document.getElementById('boot-screen').classList.add('hidden');
-        document.getElementById('login-screen').classList.remove('hidden');
-        // Restore username
-        const savedUser = localStorage.getItem('grokos_user');
-        if (savedUser) document.getElementById('username').value = savedUser;
-    }, 3500);
-});
-
-// Login
-document.getElementById('login-btn').addEventListener('click', login);
-document.getElementById('password').addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') login();
-});
-
-function login() {
-    const username = document.getElementById('username').value.trim() || "Usuário";
-    currentUser = username;
-    localStorage.setItem('grokos_user', username);
-    document.getElementById('login-screen').classList.add('hidden');
-    document.getElementById('desktop').classList.remove('hidden');
-    updateClock();
-    setInterval(updateClock, 1000);
-}
-
-// Clock
-function updateClock() {
-    const now = new Date();
-    const time = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    document.getElementById('clock').textContent = time;
-}
-
-// Start Menu
-const startBtn = document.getElementById('start-btn');
-const startMenu = document.getElementById('start-menu');
-
-startBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    startMenu.classList.toggle('hidden');
-});
-
-document.addEventListener('click', () => {
-    startMenu.classList.add('hidden');
-});
-
-startMenu.addEventListener('click', (e) => e.stopPropagation());
-
-// Logout
-document.getElementById('logout-btn').addEventListener('click', () => {
-    location.reload();
-});
-
-// Open apps from icons (single click) and start menu
-document.querySelectorAll('.icon').forEach(icon => {
-    icon.addEventListener('click', (e) => {
-        e.stopPropagation();
-        document.querySelectorAll('.icon').forEach(i => i.style.background = '');
-        icon.style.background = 'rgba(255,255,255,0.15)';
-        openApp(icon.dataset.app);
-    });
-});
-
-document.querySelectorAll('.start-app').forEach(el => {
-    el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openApp(el.dataset.app);
-        startMenu.classList.add('hidden');
-    });
-});
-
-function openApp(appName) {
-    const id = `win-${++windowCounter}`;
-    const windowEl = createWindow(id, appName);
-    document.getElementById('windows-container').appendChild(windowEl);
-    windows[id] = { el: windowEl, app: appName, minimized: false };
-    addToTaskbar(id, appName);
-    focusWindow(id);
-    loadAppContent(id, appName);
-}
-
-function createWindow(id, appName) {
-    const titles = {
-        explorer: '📁 Arquivos',
-        notepad: '📝 Bloco de Notas',
-        todo: '✅ Tarefas',
-        calculator: '🧮 Calculadora',
-        terminal: '💻 Terminal',
-        browser: '🌐 Navegador',
-        paint: '🎨 Paint',
-        settings: '⚙️ Configurações',
-        snake: '🐍 Snake'
+    processes:{title:'Processos',icon:'📊',w:620,h:460},
+    downloads:{title:'Downloads',icon:'⬇️',w:620,h:440},
+    spreadsheet:{title:'Planilhas',icon:'📈',w:780,h:560},
+    pdf:{title:'Leitor PDF',icon:'📕',w:820,h:600},
+    zip:{title:'Compactador ZIP',icon:'🗜️',w:620,h:480},
+    diagnostics:{title:'Diagnóstico',icon:'🩺',w:620,h:500},
+    appstore:{title:'Central de apps',icon:'🧩',w:620,h:500},
+  };
+  const dbPromise = new Promise((resolve,reject)=>{
+    if(!('indexedDB' in window)){ resolve(null); return; }
+    const req=indexedDB.open('doos-os',1);
+    req.onupgradeneeded=()=>{
+      const db=req.result;
+      if(!db.objectStoreNames.contains('files')) db.createObjectStore('files',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('tasks')) db.createObjectStore('tasks',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'key'});
     };
+    req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+  });
+  async function store(name, mode, fn){
+    const db=await dbPromise; if(!db) throw Error('IndexedDB não está disponível neste navegador.');
+    return new Promise((resolve,reject)=>{const tx=db.transaction(name,mode), req=fn(tx.objectStore(name)); tx.oncomplete=()=>resolve(req?.result); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);});
+  }
+  const all=(name)=>store(name,'readonly',s=>s.getAll());
+  const put=(name,value)=>store(name,'readwrite',s=>s.put(value));
+  const del=(name,id)=>store(name,'readwrite',s=>s.delete(id));
+  const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());
+  const escapeHTML=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function notify(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(notify.t);notify.t=setTimeout(()=>el.classList.remove('show'),2600);}
+  function applyTheme(){document.documentElement.dataset.theme=state.settings.theme;}
+  function boot(){
+    applyTheme(); $('#login-name').value=state.user;
+    const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(reduce) document.body.classList.add('reduce-motion');
+    setTimeout(()=>{$('#boot').hidden=true;$('#login').hidden=false;},350);
+    $('#login-form').addEventListener('submit',e=>{e.preventDefault();state.user=$('#login-name').value.trim()||'Usuário';localStorage.setItem('doos_user',state.user);$('#welcome-user').textContent=state.user;$('#login').hidden=true;$('#desktop').hidden=false;startClock();});
+    $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
+    $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
+    $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{openApp(el.dataset.app);$('#start-menu').classList.add('hidden');}));
+    document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
+    $('#power-button').addEventListener('click',()=>{if(confirm('Voltar à tela de entrada?')){closeAll();$('#desktop').hidden=true;$('#login').hidden=false;}});
+    $('#desktop').addEventListener('click',e=>{const icon=e.target.closest('[data-open-app]');if(icon)openApp(icon.dataset.openApp);});
+    $('#window-layer').addEventListener('pointerdown',e=>{const win=e.target.closest('.window');if(win)focus(win.dataset.id);});
+    $('#window-layer').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const w=b.closest('.window');if(!w)return;const id=w.dataset.id;({close:()=>closeWindow(id),min:()=>minimize(id),max:()=>maximize(id)}[b.dataset.action]||(()=>{}))();});
+    $('#window-layer').addEventListener('pointerdown',dragStart);
+    $('#task-list').addEventListener('click',e=>{const b=e.target.closest('[data-window-id]');if(b){const w=state.windows.get(b.dataset.windowId);if(w){w.el.hidden=false;focus(b.dataset.windowId);}}});
+    $('#desktop-search').addEventListener('keydown',e=>{if(e.key==='Enter'){openApp('explorer');$('#start-menu').classList.remove('hidden');$('#start-search').value=e.target.value;$('#start-search').dispatchEvent(new Event('input'));}});
+    dbPromise.then(async db=>{state.db=db;if(db){await seedFiles();$('#storage-status').textContent='IndexedDB disponível';}else $('#storage-status').textContent='Armazenamento indisponível';}).catch(()=>notify('Não foi possível iniciar o armazenamento local.'));
+    if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+  function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
+  async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
+  function openApp(name, opts={}){
+    if(!apps[name])return notify('Aplicativo não encontrado.');
+    const existing=[...state.windows.values()].find(w=>w.app===name&&!w.closed);
+    if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);return;}
+    const id='w'+(++state.seq),meta=apps[name],el=document.createElement('section');
+    el.className='window';el.dataset.id=id;el.dataset.app=name;el.style.width=Math.min(meta.w,innerWidth-24)+'px';el.style.height=Math.min(meta.h,innerHeight-90)+'px';
+    el.style.left=Math.max(8,Math.round((innerWidth-meta.w)/2)+(state.seq%5)*18)+'px';el.style.top=Math.max(8,Math.round((innerHeight-meta.h-48)/2)+(state.seq%5)*14)+'px';
+    el.innerHTML='<header class="window-titlebar"><span>'+meta.icon+' '+meta.title+'</span><nav><button data-action="min" aria-label="Minimizar">−</button><button data-action="max" aria-label="Maximizar">□</button><button data-action="close" aria-label="Fechar">×</button></nav></header><main class="window-body"></main>';
+    $('#window-layer').append(el);state.windows.set(id,{id,app:name,el,closed:false,cleanup:null});addTask(id,meta);focus(id);renderApp(name,$('.window-body',el),id,opts);return id;
+  }
+  function addTask(id,meta){const b=document.createElement('button');b.className='task-button';b.dataset.windowId=id;b.textContent=meta.icon+' '+meta.title;$('#task-list').append(b);}
+  function focus(id){const w=state.windows.get(id);if(!w)return;state.active=id;w.el.hidden=false;w.el.style.zIndex=++state.z;$$('.task-button').forEach(b=>b.classList.toggle('active',b.dataset.windowId===id));}
+  function closeWindow(id){const w=state.windows.get(id);if(!w)return;w.cleanup?.();w.el.remove();state.windows.delete(id);$('[data-window-id="'+id+'"]')?.remove();}
+  function closeAll(){[...state.windows.keys()].forEach(closeWindow);}
+  function minimize(id){const w=state.windows.get(id);if(w)w.el.hidden=true;$$('.task-button').forEach(b=>b.classList.toggle('active',false));}
+  function maximize(id){const w=state.windows.get(id);if(!w)return;if(!w.el.classList.contains('maximized')){w.prev={left:w.el.style.left,top:w.el.style.top,width:w.el.style.width,height:w.el.style.height};w.el.classList.add('maximized');}else{w.el.classList.remove('maximized');Object.assign(w.el.style,w.prev||{});}}
+  function dragStart(e){const bar=e.target.closest('.window-titlebar');if(!bar||e.target.closest('button'))return;const el=bar.closest('.window');if(el.classList.contains('maximized'))return;const id=el.dataset.id;focus(id);const x=e.clientX,y=e.clientY,l=el.offsetLeft,t=el.offsetTop;bar.setPointerCapture?.(e.pointerId);const move=ev=>{el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,l+ev.clientX-x))+'px';el.style.top=Math.max(0,Math.min(innerHeight-65,t+ev.clientY-y))+'px';};const stop=()=>{bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);}
+  function renderApp(name,root,id,opts){
+    if(name==='explorer')return explorer(root);
+    if(name==='notepad')return notepad(root,opts.fileId);
+    if(name==='tasks')return tasks(root);
+    if(name==='calculator')return calculator(root);
+    if(name==='terminal')return terminal(root);
+    if(name==='settings')return settings(root);
+    if(name==='about')return about(root);
+    if(name==='processes')return processes(root);
+    if(name==='downloads')return downloads(root);
+    if(name==='spreadsheet')return spreadsheet(root,opts.fileId);
+    if(name==='pdf')return pdfViewer(root);
+    if(name==='zip')return zipTool(root);
+    if(name==='diagnostics')return diagnostics(root);
+    if(name==='appstore')return appStore(root);
+  }
+  async function explorer(root){
+    let parent='root';root.innerHTML='<div class="toolbar"><button id="up">↑ Voltar</button><button id="new-folder">＋ Pasta</button><button id="new-file">＋ Texto</button><label class="button">Importar<input id="file-import" type="file" hidden multiple></label><button id="export-backup">Backup</button></div><div class="breadcrumb" id="crumb">Este computador</div><div class="file-grid" id="file-grid"></div>';
+    const grid=$('#file-grid',root);
+    async function draw(){const items=(await all('files')).filter(f=>f.parent===parent).sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):a.type==='folder'?-1:1);$('#crumb',root).textContent=parent==='root'?'Este computador':(await all('files')).find(f=>f.id===parent)?.name||'Pasta';grid.replaceChildren();for(const f of items){const b=document.createElement('button');b.className='file-card';b.innerHTML='<span>'+(f.type==='folder'?'📁':'📄')+'</span><strong>'+escapeHTML(f.name)+'</strong><small>'+ (f.type==='folder'?'Pasta':'Arquivo')+'</small>';b.addEventListener('dblclick',()=>{if(f.type==='folder'){parent=f.id;draw();}else if(f.mime?.startsWith('text/')||f.name.endsWith('.txt'))openApp('notepad',{newInstance:true,fileId:f.id});else downloadFile(f);});b.addEventListener('contextmenu',e=>{e.preventDefault();const action=prompt('Digite: renomear ou excluir');if(action==='excluir'){del('files',f.id).then(draw);}else if(action==='renomear'){const n=prompt('Novo nome',f.name);if(n)put('files',{...f,name:n,updated:Date.now()}).then(draw);}});grid.append(b);}}
+    $('#up',root).onclick=()=>{parent='root';draw();};$('#new-folder',root).onclick=async()=>{const name=prompt('Nome da pasta');if(name?.trim()){await put('files',{id:uid(),name:name.trim(),type:'folder',parent,updated:Date.now()});draw();}};
+    $('#new-file',root).onclick=async()=>{const name=prompt('Nome do arquivo','Novo documento.txt');if(name?.trim()){const f={id:uid(),name:name.trim(),type:'file',mime:'text/plain',content:'',parent,updated:Date.now()};await put('files',f);draw();openApp('notepad',{newInstance:true,fileId:f.id});}};
+    $('#file-import',root).onchange=async e=>{for(const file of e.target.files){if(file.size>5*1024*1024){notify(file.name+' excede 5 MB.');continue;}const content=file.type.startsWith('text/')||/\.(txt|csv|json|md)$/i.test(file.name)?await file.text():null;await put('files',{id:uid(),name:file.name,type:'file',mime:file.type||'application/octet-stream',content,parent,blob:content===null?file:null,updated:Date.now()});}draw();};
+    $('#export-backup',root).onclick=backup;await draw();
+  }
+  async function downloadFile(f){const blob=f.blob||new Blob([f.content||''],{type:f.mime||'application/octet-stream'});saveDownload(f.name,blob);}
+  async function notepad(root,fileId){
+    let file=fileId?(await all('files')).find(f=>f.id===fileId):null;
+    root.innerHTML='<div class="toolbar"><input id="note-name" aria-label="Nome do arquivo" value="'+escapeHTML(file?.name||'Anotações.txt')+'"><button id="save-note">Salvar</button><button id="download-note">Baixar .txt</button><span id="save-state">Salvo localmente</span></div><textarea class="editor" id="note-text" spellcheck="true" placeholder="Escreva aqui..."></textarea>';
+    const text=$('#note-text',root);text.value=file?.content||'';
+    let timer;const save=async()=>{const name=$('#note-name',root).value.trim()||'Anotações.txt';if(!file)file={id:uid(),name,type:'file',mime:'text/plain',parent:'root'};file={...file,name,content:text.value,type:'file',mime:'text/plain',updated:Date.now()};await put('files',file);$('#save-state',root).textContent='Salvo';};
+    text.addEventListener('input',()=>{$('#save-state',root).textContent='Salvando…';clearTimeout(timer);timer=setTimeout(save,450);});
+    $('#save-note',root).onclick=save;$('#download-note',root).onclick=()=>{saveDownload($('#note-name',root).value||'Anotações.txt',new Blob([text.value],{type:'text/plain'}));};
+  }
+  async function tasks(root){
+    root.innerHTML='<form class="toolbar" id="task-form"><input id="task-input" placeholder="Nova tarefa…" required><button>Adicionar</button></form><div class="task-summary" id="task-summary"></div><ul class="task-list" id="tasks-list"></ul>';
+    async function draw(){const list=await all('tasks');$('#task-summary',root).textContent=list.filter(t=>!t.done).length+' pendente(s) • '+list.filter(t=>t.done).length+' concluída(s)';const ul=$('#tasks-list',root);ul.replaceChildren();list.sort((a,b)=>b.created-a.created).forEach(t=>{const li=document.createElement('li');li.innerHTML='<label><input type="checkbox" '+(t.done?'checked':'')+'> <span>'+escapeHTML(t.text)+'</span></label><button aria-label="Excluir">Excluir</button>';li.querySelector('input').onchange=async e=>{await put('tasks',{...t,done:e.target.checked});draw();};li.querySelector('button').onclick=async()=>{await del('tasks',t.id);draw();};ul.append(li);});}
+    $('#task-form',root).onsubmit=async e=>{e.preventDefault();const input=$('#task-input',root);await put('tasks',{id:uid(),text:input.value.trim(),done:false,created:Date.now()});input.value='';draw();};await draw();
+  }
 
-    const win = document.createElement('div');
-    win.className = 'window';
-    win.id = id;
-    win.style.top = `${80 + (windowCounter % 5) * 30}px`;
-    win.style.left = `${100 + (windowCounter % 5) * 40}px`;
-    win.style.width = '600px';
-    win.style.height = '400px';
-    win.style.zIndex = ++zIndex;
+  function evaluateMath(source){
+    const tokens=source.match(/(?:\d+\.?\d*|\.\d+)|[()+*/-]/g)||[];
+    if(tokens.join('')!==source.replace(/\s/g,''))throw Error('Expressão inválida');
+    let p=0;
+    function factor(){const t=tokens[p++];if(t==='('){const v=expr();if(tokens[p++]!==')')throw Error('Parêntese inválido');return v;}if(t==='-')return -factor();if(t==='+')return factor();const n=Number(t);if(!Number.isFinite(n))throw Error('Número inválido');return n;}
+    function term(){let v=factor();while(tokens[p]==='*'||tokens[p]==='/'){const op=tokens[p++],n=factor();v=op==='*'?v*n:v/n;}return v;}
+    function expr(){let v=term();while(tokens[p]==='+'||tokens[p]==='-'){const op=tokens[p++],n=term();v=op==='+'?v+n:v-n;}return v;}
+    const result=expr();if(p!==tokens.length||!Number.isFinite(result))throw Error('Resultado inválido');return result;
+  }
 
-    win.innerHTML = `
-        <div class="window-header">
-            <div class="window-title">${titles[appName] || appName}</div>
-            <div class="window-controls">
-                <button class="window-control minimize" data-action="minimize">−</button>
-                <button class="window-control maximize" data-action="maximize">□</button>
-                <button class="window-control close" data-action="close">×</button>
-            </div>
-        </div>
-        <div class="window-content" id="content-${id}"></div>
-    `;
+  function calculator(root){
+    root.innerHTML='<input class="calc-screen" id="calc-screen" value="0" readonly aria-label="Resultado"><div class="calc-grid">'+['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','C','+','⌫','(',')','='].map(x=>'<button data-key="'+x+'">'+x+'</button>').join('')+'</div><p class="muted">Cálculo local • sem execução de código</p>';
+    let expr='';const screen=$('#calc-screen',root);root.addEventListener('click',e=>{const b=e.target.closest('[data-key]');if(!b)return;const k=b.dataset.key;if(k==='C')expr='';else if(k==='⌫')expr=expr.slice(0,-1);else if(k==='='){try{const normalized=expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');if(!normalized.trim())throw Error();const result=evaluateMath(normalized);expr=String(Number(result.toFixed(10)));}catch{expr='Erro';}}else expr+=k;screen.value=expr||'0';});
+  }
+  function terminal(root){
+    root.innerHTML='<div class="terminal-output" id="term-out">Doos OS 2.0 — Terminal interno\\nDigite help para ver os comandos.\\n</div><form id="term-form" class="terminal-form"><span>doos $</span><input id="term-input" autocomplete="off" spellcheck="false"></form>';
+    const out=$('#term-out',root),input=$('#term-input',root);const write=s=>{out.textContent+=s+'\\n';out.scrollTop=out.scrollHeight;};
+    $('#term-form',root).onsubmit=async e=>{e.preventDefault();const raw=input.value.trim();input.value='';write('doos $ '+raw);const [cmd,...args]=raw.split(' ');if(cmd==='help')write('help, date, whoami, clear, ls, mkdir NOME, touch NOME, cat NOME');else if(cmd==='date')write(new Date().toLocaleString('pt-BR'));else if(cmd==='whoami')write(state.user);else if(cmd==='clear')out.textContent='';else if(cmd==='ls')write((await all('files')).map(f=>f.name).join('   ')||'(vazio)');else if(cmd==='mkdir'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'folder',parent:'root',updated:Date.now()});else if(cmd==='touch'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'file',mime:'text/plain',content:'',parent:'root',updated:Date.now()});else if(cmd==='cat'&&args.length){const f=(await all('files')).find(x=>x.name===args.join(' '));write(f?.content??'Arquivo não encontrado ou não textual.');}else if(raw)write('Comando desconhecido. Digite help.');};input.focus();
+  }
+  function settings(root){
+    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados ficam neste navegador. O perfil de entrada não é autenticação segura.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
+    $('#theme',root).value=state.settings.theme;$('#theme',root).onchange=e=>{state.settings.theme=e.target.value;localStorage.setItem('doos_theme',e.target.value);applyTheme();};
+    $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
+  }
+  function about(root){root.innerHTML='<div class="about"><div class="about-logo">DOOS</div><h2>Doos OS 2.0</h2><p>Desktop web leve, feito com HTML, CSS e JavaScript puro.</p><p>Aplicativos locais • IndexedDB • PWA • Sem dependências externas</p><p class="muted">Não substitui um sistema operacional nativo e não executa programas .exe.</p></div>';}
 
-    makeDraggable(win);
+  const downloadHistory=[];
+  function saveDownload(name,blob){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();downloadHistory.unshift({name,size:blob.size,when:new Date(),type:blob.type||'application/octet-stream'});setTimeout(()=>URL.revokeObjectURL(url),30000);notify('Download iniciado: '+name);}
+  async function processes(root){
+    root.innerHTML='<div class="toolbar"><button id="refresh-procs">↻ Atualizar</button><span class="muted">Processos do ambiente Doos (não lista processos internos do sistema operacional)</span></div><div class="diagnostic-grid" id="proc-stats"></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Aplicativo</th><th>Estado</th><th>Ação</th></tr></thead><tbody id="proc-rows"></tbody></table></div>';
+    async function draw(){const rows=$('#proc-rows',root);rows.replaceChildren();for(const w of state.windows.values()){const tr=document.createElement('tr');tr.innerHTML='<td>'+escapeHTML(apps[w.app]?.icon+' '+apps[w.app]?.title||w.app)+'</td><td>'+(w.el.hidden?'Minimizado':'Em execução')+'</td><td><button>Trazer à frente</button> <button class="danger">Finalizar</button></td>';const [focusBtn,closeBtn]=tr.querySelectorAll('button');focusBtn.onclick=()=>focus(w.id);closeBtn.onclick=()=>closeWindow(w.id);rows.append(tr);}const mem=performance.memory?.usedJSHeapSize;$('#proc-stats',root).innerHTML='<div><strong>'+state.windows.size+'</strong><span>Janelas abertas</span></div><div><strong>'+((mem?mem/1048576:0).toFixed(1))+' MB</strong><span>Heap JS (quando disponível)</span></div><div><strong>'+(navigator.hardwareConcurrency||'—')+'</strong><span>Threads lógicas reportadas</span></div>';}
+    $('#refresh-procs',root).onclick=draw;await draw();
+  }
+  function downloads(root){root.innerHTML='<div class="toolbar"><button id="refresh-downloads">↻ Atualizar</button><span class="muted">Histórico desta sessão do Doos</span></div><ul class="task-list" id="download-rows"></ul><p class="muted">O navegador controla a pasta real de downloads e pode pedir confirmação.</p>';function draw(){const ul=$('#download-rows',root);ul.replaceChildren();if(!downloadHistory.length){ul.innerHTML='<li>Nenhum download iniciado nesta sessão.</li>';return;}downloadHistory.forEach(d=>{const li=document.createElement('li');li.innerHTML='<span><strong>'+escapeHTML(d.name)+'</strong><br><small>'+ (d.size/1024).toFixed(1)+' KB • '+d.when.toLocaleTimeString('pt-BR')+'</small></span><span>'+escapeHTML(d.type)+'</span>';ul.append(li);});}$('#refresh-downloads',root).onclick=draw;draw();}
+  function parseCSV(text){const rows=[];let row=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}else if(c==='"')quoted=!quoted;else if((c===','||c===';')&&!quoted){row.push(cell);cell='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}else cell+=c;}row.push(cell);if(row.some(x=>x!==''))rows.push(row);return rows;}
+  function csvEncode(rows){return rows.map(row=>row.map(v=>{const s=String(v??'');return /[",;\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}).join(',')).join('\r\n');}
+  async function spreadsheet(root,fileId){
+    let file=fileId?(await all('files')).find(f=>f.id===fileId):null;let rows=parseCSV(file?.content||'');if(!rows.length)rows=Array.from({length:8},()=>Array(5).fill(''));let selected=[0,0];
+    root.innerHTML='<div class="toolbar"><input id="sheet-name" value="'+escapeHTML(file?.name||'Planilha.csv')+'"><button id="sheet-add-row">＋ Linha</button><button id="sheet-add-col">＋ Coluna</button><button id="sheet-save">Salvar</button><button id="sheet-export">Exportar CSV</button><label class="button">Importar CSV<input id="sheet-import" type="file" accept=".csv,.txt,text/csv" hidden></label></div><p class="muted">Planilha simples em CSV • clique em uma célula para editar • compatível com Excel e LibreOffice</p><div class="sheet-wrap" id="sheet-wrap"></div>';
+    function draw(){const wrap=$('#sheet-wrap',root);wrap.replaceChildren();const table=document.createElement('table');table.className='sheet-table';const max=Math.max(5,...rows.map(r=>r.length));const thead=document.createElement('thead');thead.innerHTML='<tr><th></th>'+Array.from({length:max},(_,i)=>'<th>'+String.fromCharCode(65+i)+'</th>').join('')+'</tr>';table.append(thead);const tbody=document.createElement('tbody');rows.forEach((r,ri)=>{const tr=document.createElement('tr');const th=document.createElement('th');th.textContent=ri+1;tr.append(th);for(let ci=0;ci<max;ci++){const td=document.createElement('td'),inp=document.createElement('input');inp.value=r[ci]??'';inp.setAttribute('aria-label','Célula '+(ci+1)+', linha '+(ri+1));inp.onfocus=()=>selected=[ri,ci];inp.oninput=()=>{rows[ri][ci]=inp.value;};td.append(inp);tr.append(td);}tbody.append(tr);});table.append(tbody);wrap.append(table);}
+    async function save(){const name=$('#sheet-name',root).value.trim()||'Planilha.csv';file={...(file||{id:uid(),type:'file',parent:'root'}),name,type:'file',mime:'text/csv',content:csvEncode(rows),updated:Date.now()};await put('files',file);notify('Planilha salva localmente.');}
+    $('#sheet-add-row',root).onclick=()=>{rows.push(Array(Math.max(5,...rows.map(r=>r.length))).fill(''));draw();};$('#sheet-add-col',root).onclick=()=>{rows.forEach(r=>r.push(''));draw();};$('#sheet-save',root).onclick=save;$('#sheet-export',root).onclick=()=>saveDownload($('#sheet-name',root).value||'Planilha.csv',new Blob([csvEncode(rows)],{type:'text/csv;charset=utf-8'}));$('#sheet-import',root).onchange=async e=>{const f=e.target.files[0];if(f){rows=parseCSV(await f.text());draw();}};draw();
+  }
+  function pdfViewer(root){let objectUrl=null;root.innerHTML='<div class="toolbar"><label class="button">Abrir PDF<input id="pdf-file" type="file" accept="application/pdf,.pdf" hidden></label><span id="pdf-name" class="muted">Selecione um PDF do dispositivo</span></div><div class="pdf-frame" id="pdf-frame"><p>O PDF será exibido aqui pelo visualizador integrado do navegador.</p></div>';$('#pdf-file',root).onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.type!=='application/pdf'&&!f.name.toLowerCase().endsWith('.pdf'))return notify('Selecione um arquivo PDF.');if(objectUrl)URL.revokeObjectURL(objectUrl);objectUrl=URL.createObjectURL(f);$('#pdf-name',root).textContent=f.name;$('#pdf-frame',root).innerHTML='<iframe title="Visualizador de PDF" src="'+objectUrl+'"></iframe>';};}
+  async function zipTool(root){root.innerHTML='<p>Crie um arquivo ZIP com arquivos guardados no Doos. Arquivos binários importados também são incluídos.</p><div class="toolbar"><input id="zip-name" value="meus-arquivos.zip"><button id="zip-create">Criar ZIP</button></div><div id="zip-list" class="zip-list"></div>';const files=(await all('files')).filter(f=>f.type==='file');const list=$('#zip-list',root);if(!files.length)list.textContent='Nenhum arquivo disponível. Importe ou crie arquivos no Explorador.';for(const f of files){const label=document.createElement('label');label.innerHTML='<input type="checkbox" checked> '+escapeHTML(f.name);label.querySelector('input').value=f.id;list.append(label);}$('#zip-create',root).onclick=async()=>{const ids=$('input[type=checkbox]:checked',list).map(x=>x.value);if(!ids.length)return notify('Selecione pelo menos um arquivo.');const selected=files.filter(f=>ids.includes(f.id));try{const blob=await makeZip(selected);saveDownload($('#zip-name',root).value||'arquivos.zip',blob);}catch(err){notify('Falha ao criar ZIP: '+err.message);}};}
+  function crc32(bytes){let crc=~0;for(const b of bytes){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (~crc)>>>0;}
+  async function makeZip(files){const enc=new TextEncoder(),local=[],central=[];let offset=0;for(const f of files){const name=enc.encode(f.name),data=f.blob instanceof Blob?new Uint8Array(await f.blob.arrayBuffer()):enc.encode(f.content||''),crc=crc32(data),head=new Uint8Array(30+name.length),v=new DataView(head.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint16(8,0,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,name.length,true);head.set(name,30);local.push(head,data);const c=new Uint8Array(46+name.length),d=new DataView(c.buffer);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(10,0,true);d.setUint32(16,crc,true);d.setUint32(20,data.length,true);d.setUint32(24,data.length,true);d.setUint16(28,name.length,true);d.setUint32(42,offset,true);c.set(name,46);central.push(c);offset+=head.length+data.length;}const centralSize=central.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),v=new DataView(end.buffer);v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,centralSize,true);v.setUint32(16,offset,true);return new Blob([...local,...central,end],{type:'application/zip'});}
+  function diagnostics(root){const conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection;const mem=navigator.deviceMemory;const rows=[['Núcleos lógicos',navigator.hardwareConcurrency||'Não informado'],['Memória estimada',mem?mem+' GB':'Não informada pelo navegador'],['Memória JS',performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(1)+' MB':'Não exposta pelo navegador'],['Conexão',conn?(conn.effectiveType||'Disponível'):'API não disponível'],['Online',navigator.onLine?'Sim':'Não'],['Idioma',navigator.language],['Plataforma',navigator.userAgentData?.platform||navigator.platform||'Não informada'],['Armazenamento',state.db?'IndexedDB ativo':'Indisponível']];root.innerHTML='<h2>Diagnóstico do navegador</h2><p class="muted">Informações fornecidas pelas APIs do navegador. Não é um teste de velocidade nem mede a temperatura ou saúde física do hardware.</p><div class="diagnostic-grid">'+rows.map(([a,b])=>'<div><strong>'+escapeHTML(b)+'</strong><span>'+escapeHTML(a)+'</span></div>').join('')+'</div><div class="toolbar"><button id="storage-test">Testar armazenamento</button><button id="refresh-diagnostic">Atualizar</button></div><p id="diag-result" class="muted"></p>';$('#refresh-diagnostic',root).onclick=()=>diagnostics(root);$('#storage-test',root).onclick=async()=>{const el=$('#diag-result',root);try{const before=performance.now();await put('meta',{key:'diagnostic-test',value:Date.now()});await store('meta','readwrite',s=>s.delete('diagnostic-test'));el.textContent='Leitura/gravação IndexedDB concluída em '+(performance.now()-before).toFixed(1)+' ms (medição aproximada).';}catch(e){el.textContent='Falha no teste: '+e.message;}};}
+  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
 
-    win.querySelectorAll('.window-control').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const action = btn.dataset.action;
-            if (action === 'close') closeWindow(id);
-            if (action === 'minimize') minimizeWindow(id);
-            if (action === 'maximize') toggleMaximize(id);
-        });
-    });
-
-    win.addEventListener('mousedown', () => focusWindow(id));
-
-    return win;
-}
-
-function makeDraggable(win) {
-    const header = win.querySelector('.window-header');
-    let isDragging = false;
-    let startX, startY, initialX, initialY;
-
-    header.addEventListener('mousedown', (e) => {
-        if (win.classList.contains('maximized')) return;
-        isDragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
-        initialX = win.offsetLeft;
-        initialY = win.offsetTop;
-        focusWindow(win.id);
-    });
-
-    document.addEventListener('mousemove', (e) => {
-        if (!isDragging) return;
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        win.style.left = `${initialX + dx}px`;
-        win.style.top = `${initialY + dy}px`;
-    });
-
-    document.addEventListener('mouseup', () => {
-        isDragging = false;
-    });
-}
-
-function focusWindow(id) {
-    const win = windows[id]?.el;
-    if (!win) return;
-    win.style.zIndex = ++zIndex;
-    document.querySelectorAll('.taskbar-app').forEach(el => el.classList.remove('active'));
-    const task = document.querySelector(`[data-window="${id}"]`);
-    if (task) task.classList.add('active');
-}
-
-function closeWindow(id) {
-    const win = windows[id]?.el;
-    if (win) win.remove();
-    delete windows[id];
-    const task = document.querySelector(`[data-window="${id}"]`);
-    if (task) task.remove();
-}
-
-function minimizeWindow(id) {
-    const win = windows[id]?.el;
-    if (win) {
-        win.style.display = 'none';
-        windows[id].minimized = true;
-        const task = document.querySelector(`[data-window="${id}"]`);
-        if (task) task.classList.remove('active');
-    }
-}
-
-function toggleMaximize(id) {
-    const win = windows[id]?.el;
-    if (win) {
-        win.classList.toggle('maximized');
-    }
-}
-
-function addToTaskbar(id, appName) {
-    const titles = {
-        explorer: 'Arquivos',
-        notepad: 'Notas',
-        todo: 'Tarefas',
-        calculator: 'Calc',
-        terminal: 'Terminal',
-        browser: 'Web',
-        paint: 'Paint',
-        settings: 'Config',
-        snake: 'Snake'
-    };
-    const icons = {
-        explorer: '📁',
-        notepad: '📝',
-        todo: '✅',
-        calculator: '🧮',
-        terminal: '💻',
-        browser: '🌐',
-        paint: '🎨',
-        settings: '⚙️',
-        snake: '🐍'
-    };
-
-    const task = document.createElement('div');
-    task.className = 'taskbar-app active';
-    task.dataset.window = id;
-    task.innerHTML = `${icons[appName] || '📄'} ${titles[appName] || appName}`;
-    task.addEventListener('click', () => {
-        const winData = windows[id];
-        if (!winData) return;
-        if (winData.minimized) {
-            winData.el.style.display = 'flex';
-            winData.minimized = false;
-            focusWindow(id);
-        } else {
-            focusWindow(id);
-        }
-    });
-    document.getElementById('taskbar-apps').appendChild(task);
-}
-
-function loadAppContent(id, appName) {
-    const content = document.getElementById(`content-${id}`);
-    if (!content) return;
-    switch (appName) {
-        case 'explorer':
-            content.innerHTML = `
-                <h3>Este Computador</h3>
-                <ul class="file-list">
-                    <li class="file-item">📁 Documentos</li>
-                    <li class="file-item">📁 Imagens</li>
-                    <li class="file-item">📁 Downloads</li>
-                    <li class="file-item">📁 Música</li>
-                    <li class="file-item">📁 Vídeos</li>
-                    <li class="file-item">📄 leia-me.txt</li>
-                </ul>
-                <p style="margin-top:15px; font-size:0.85rem; opacity:0.7;">Sistema de arquivos virtual (dados salvos no navegador).</p>
-            `;
-            break;
-        case 'notepad':
-            const savedNote = localStorage.getItem('grokos_notepad') || 'Bem-vindo ao Bloco de Notas do GrokOS!\n\nEste é um sistema operacional web completo.\n\nSeu texto é salvo automaticamente.';
-            content.innerHTML = `<textarea class="notepad-textarea" id="notepad-${id}" placeholder="Comece a escrever...">${savedNote}</textarea>`;
-            const textarea = document.getElementById(`notepad-${id}`);
-            textarea.addEventListener('input', () => {
-                localStorage.setItem('grokos_notepad', textarea.value);
-            });
-            break;
-        case 'todo':
-            content.innerHTML = `
-                <div style="display:flex; gap:10px; margin-bottom:15px;">
-                    <input type="text" id="todo-input-${id}" placeholder="Nova tarefa..." style="flex:1; padding:10px; border-radius:6px; border:none; background:rgba(255,255,255,0.1); color:white;">
-                    <button id="todo-add-${id}" style="padding:10px 20px; background:#00d4ff; border:none; border-radius:6px; color:white; cursor:pointer;">Adicionar</button>
-                </div>
-                <ul id="todo-list-${id}" class="file-list"></ul>
-            `;
-            initTodo(id);
-            break;
-        case 'calculator':
-            content.innerHTML = `
-                <div class="calc-display" id="calc-display-${id}">0</div>
-                <div class="calc-buttons">
-                    ${['7','8','9','/','4','5','6','*','1','2','3','-','0','.','=','+','C'].map(btn => 
-                        `<button class="calc-btn ${['/','*','-','+'].includes(btn) ? 'operator' : ''} ${btn === '=' ? 'equals' : ''}" data-val="${btn}">${btn}</button>`
-                    ).join('')}
-                </div>
-            `;
-            initCalculator(id);
-            break;
-        case 'terminal':
-            content.innerHTML = `
-                <div class="terminal-output" id="term-out-${id}">GrokOS Terminal v1.1\nDigite 'help' para ver comandos.\n\n</div>
-                <input class="terminal-input" id="term-in-${id}" placeholder="$ ">
-            `;
-            initTerminal(id);
-            break;
-        case 'browser':
-            content.innerHTML = `
-                <input class="browser-url" id="url-${id}" placeholder="Digite uma URL ou pesquise..." value="https://example.com">
-                <iframe src="https://example.com" style="width:100%; height:300px; border:none; background:white; border-radius:8px;" id="iframe-${id}"></iframe>
-                <p style="margin-top:10px; font-size:0.8rem; opacity:0.6;">Nota: Alguns sites podem bloquear iframe por segurança.</p>
-            `;
-            document.getElementById(`url-${id}`).addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') {
-                    let url = e.target.value;
-                    if (!url.startsWith('http')) url = 'https://' + url;
-                    document.getElementById(`iframe-${id}`).src = url;
-                }
-            });
-            break;
-        case 'paint':
-            content.innerHTML = `
-                <canvas class="paint-canvas" id="canvas-${id}" width="560" height="320"></canvas>
-                <div style="margin-top:10px;">
-                    <label>Cor: <input type="color" id="color-${id}" value="#000000"></label>
-                    <label style="margin-left:15px;">Tamanho: <input type="range" id="size-${id}" min="1" max="20" value="3"></label>
-                    <button id="clear-${id}" style="margin-left:15px; padding:5px 15px; background:#ff5f57; border:none; border-radius:5px; color:white; cursor:pointer;">Limpar</button>
-                </div>
-            `;
-            initPaint(id);
-            break;
-        case 'settings':
-            content.innerHTML = `
-                <div class="settings-section">
-                    <h3>Usuário</h3>
-                    <p>Logado como: <strong>${currentUser}</strong></p>
-                </div>
-                <div class="settings-section">
-                    <h3>Armazenamento</h3>
-                    <p>Dados salvos localmente no navegador (localStorage).</p>
-                    <button id="clear-data-${id}" style="margin-top:10px; padding:8px 16px; background:#ff5f57; border:none; border-radius:6px; color:white; cursor:pointer;">Limpar todos os dados</button>
-                </div>
-                <div class="settings-section">
-                    <h3>Sobre</h3>
-                    <p>GrokOS v1.1</p>
-                    <p>Sistema Operacional Web Completo</p>
-                    <p>Desenvolvido com HTML, CSS e JavaScript</p>
-                </div>
-            `;
-            document.getElementById(`clear-data-${id}`)?.addEventListener('click', () => {
-                if (confirm('Tem certeza que deseja limpar todos os dados salvos?')) {
-                    localStorage.clear();
-                    alert('Dados limpos. Recarregue a página.');
-                }
-            });
-            break;
-        case 'snake':
-            content.innerHTML = `
-                <canvas class="snake-canvas" id="snake-${id}" width="400" height="300"></canvas>
-                <p style="margin-top:10px;">Use as setas do teclado para jogar. Clique no canvas e pressione qualquer tecla para começar.</p>
-                <p>Pontuação: <span id="score-${id}">0</span></p>
-            `;
-            initSnake(id);
-            break;
-    }
-}
-
-// Todo App
-function initTodo(id) {
-    const listEl = document.getElementById(`todo-list-${id}`);
-    const input = document.getElementById(`todo-input-${id}`);
-    const addBtn = document.getElementById(`todo-add-${id}`);
-
-    function loadTodos() {
-        const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
-        listEl.innerHTML = '';
-        todos.forEach((todo, index) => {
-            const li = document.createElement('li');
-            li.className = 'file-item';
-            li.innerHTML = `
-                <span style="flex:1; ${todo.done ? 'text-decoration:line-through; opacity:0.6;' : ''}">${todo.text}</span>
-                <button data-index="${index}" class="todo-toggle" style="margin-left:10px; padding:4px 8px; background:#28c840; border:none; border-radius:4px; color:white; cursor:pointer;">${todo.done ? '↩' : '✓'}</button>
-                <button data-index="${index}" class="todo-delete" style="margin-left:5px; padding:4px 8px; background:#ff5f57; border:none; border-radius:4px; color:white; cursor:pointer;">✕</button>
-            `;
-            listEl.appendChild(li);
-        });
-
-        listEl.querySelectorAll('.todo-toggle').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
-                const idx = parseInt(btn.dataset.index);
-                todos[idx].done = !todos[idx].done;
-                localStorage.setItem('grokos_todos', JSON.stringify(todos));
-                loadTodos();
-            });
-        });
-
-        listEl.querySelectorAll('.todo-delete').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
-                const idx = parseInt(btn.dataset.index);
-                todos.splice(idx, 1);
-                localStorage.setItem('grokos_todos', JSON.stringify(todos));
-                loadTodos();
-            });
-        });
-    }
-
-    function addTodo() {
-        const text = input.value.trim();
-        if (!text) return;
-        const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
-        todos.push({ text, done: false });
-        localStorage.setItem('grokos_todos', JSON.stringify(todos));
-        input.value = '';
-        loadTodos();
-    }
-
-    addBtn.addEventListener('click', addTodo);
-    input.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') addTodo();
-    });
-
-    loadTodos();
-}
-
-// Calculator
-function initCalculator(id) {
-    const display = document.getElementById(`calc-display-${id}`);
-    let current = '0';
-    let prev = '';
-    let operator = '';
-
-    document.querySelectorAll(`#content-${id} .calc-btn`).forEach(btn => {
-        btn.addEventListener('click', () => {
-            const val = btn.dataset.val;
-            if (val === 'C') {
-                current = '0';
-                prev = '';
-                operator = '';
-            } else if (val === '=') {
-                if (operator && prev) {
-                    try {
-                        current = String(eval(`${prev} ${operator} ${current}`));
-                    } catch {
-                        current = 'Erro';
-                    }
-                    operator = '';
-                    prev = '';
-                }
-            } else if (['/','*','-','+'].includes(val)) {
-                prev = current;
-                operator = val;
-                current = '0';
-            } else {
-                current = current === '0' ? val : current + val;
-            }
-            display.textContent = current;
-        });
-    });
-}
-
-// Terminal
-function initTerminal(id) {
-    const input = document.getElementById(`term-in-${id}`);
-    const output = document.getElementById(`term-out-${id}`);
-    const commands = {
-        help: 'Comandos disponíveis:\n  help - mostra esta ajuda\n  clear - limpa o terminal\n  date - mostra a data\n  whoami - mostra o usuário\n  echo [texto] - repete o texto\n  ls - lista arquivos\n  uname - informações do sistema',
-        clear: () => { output.textContent = ''; return ''; },
-        date: () => new Date().toLocaleString('pt-BR'),
-        whoami: () => currentUser,
-        uname: () => 'GrokOS 1.1 (WebOS)',
-        ls: () => 'documentos/  imagens/  downloads/  leia-me.txt'
-    };
-
-    input.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            const cmd = input.value.trim();
-            input.value = '';
-            output.textContent += `$ ${cmd}\n`;
-            
-            if (cmd.startsWith('echo ')) {
-                output.textContent += cmd.slice(5) + '\n\n';
-            } else if (commands[cmd]) {
-                const result = typeof commands[cmd] === 'function' ? commands[cmd]() : commands[cmd];
-                output.textContent += result + '\n\n';
-            } else if (cmd) {
-                output.textContent += `comando não encontrado: ${cmd}\n\n`;
-            }
-            output.scrollTop = output.scrollHeight;
-        }
-    });
-    input.focus();
-}
-
-// Paint
-function initPaint(id) {
-    const canvas = document.getElementById(`canvas-${id}`);
-    const ctx = canvas.getContext('2d');
-    const colorPicker = document.getElementById(`color-${id}`);
-    const sizePicker = document.getElementById(`size-${id}`);
-    let drawing = false;
-
-    canvas.addEventListener('mousedown', (e) => {
-        drawing = true;
-        ctx.beginPath();
-        ctx.moveTo(e.offsetX, e.offsetY);
-    });
-
-    canvas.addEventListener('mousemove', (e) => {
-        if (!drawing) return;
-        ctx.lineTo(e.offsetX, e.offsetY);
-        ctx.strokeStyle = colorPicker.value;
-        ctx.lineWidth = sizePicker.value;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-    });
-
-    canvas.addEventListener('mouseup', () => drawing = false);
-    canvas.addEventListener('mouseleave', () => drawing = false);
-
-    document.getElementById(`clear-${id}`).addEventListener('click', () => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-    });
-}
-
-// Snake Game
-function initSnake(id) {
-    const canvas = document.getElementById(`snake-${id}`);
-    const ctx = canvas.getContext('2d');
-    const scoreEl = document.getElementById(`score-${id}`);
-    let snake = [{x: 10, y: 10}];
-    let food = {x: 15, y: 15};
-    let dx = 0, dy = 0;
-    let score = 0;
-    let gameLoop;
-    let started = false;
-
-    function draw() {
-        ctx.fillStyle = '#111';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        
-        ctx.fillStyle = '#ff4444';
-        ctx.fillRect(food.x * 20, food.y * 20, 18, 18);
-        
-        ctx.fillStyle = '#00d4ff';
-        snake.forEach(segment => {
-            ctx.fillRect(segment.x * 20, segment.y * 20, 18, 18);
-        });
-    }
-
-    function update() {
-        if (dx === 0 && dy === 0) return;
-        const head = {x: snake[0].x + dx, y: snake[0].y + dy};
-        
-        if (head.x < 0 || head.x >= 20 || head.y < 0 || head.y >= 15) {
-            gameOver();
-            return;
-        }
-        
-        if (snake.some(s => s.x === head.x && s.y === head.y)) {
-            gameOver();
-            return;
-        }
-        
-        snake.unshift(head);
-        
-        if (head.x === food.x && head.y === food.y) {
-            score += 10;
-            scoreEl.textContent = score;
-            food = {x: Math.floor(Math.random() * 20), y: Math.floor(Math.random() * 15)};
-        } else {
-            snake.pop();
-        }
-    }
-
-    function gameOver() {
-        clearInterval(gameLoop);
-        alert(`Game Over! Pontuação: ${score}`);
-        snake = [{x: 10, y: 10}];
-        dx = 0; dy = 0;
-        score = 0;
-        scoreEl.textContent = '0';
-        started = false;
-        draw();
-    }
-
-    canvas.addEventListener('click', () => {
-        if (!started) {
-            started = true;
-            gameLoop = setInterval(() => {
-                update();
-                draw();
-            }, 150);
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (!started) return;
-        switch(e.key) {
-            case 'ArrowUp': if (dy === 0) { dx = 0; dy = -1; } break;
-            case 'ArrowDown': if (dy === 0) { dx = 0; dy = 1; } break;
-            case 'ArrowLeft': if (dx === 0) { dx = -1; dy = 0; } break;
-            case 'ArrowRight': if (dx === 0) { dx = 1; dy = 0; } break;
-        }
-    });
-
-    draw();
-}
-
-// Context menu prevention on desktop
-document.getElementById('desktop').addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-});
+  async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
+  async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
+  document.addEventListener('DOMContentLoaded',boot);
+})();

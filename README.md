@@ -1,47 +1,46 @@
-# GrokOS - Sistema Operacional Web Completo
+# Doos OS 2.0 — Lightweight Web Desktop
 
-Um sistema operacional web completo desenvolvido em HTML, CSS e JavaScript puro.
+Doos OS is a browser-based desktop environment built with vanilla HTML, CSS and JavaScript. It is not a native operating system and does not execute Windows applications.
 
-**Versão atual: 1.1**
+## Run
+- Recommended: publish with GitHub Pages or serve this directory over HTTP/HTTPS.
+- Open \`index.html\`. For PWA/offline support, use HTTPS (GitHub Pages works) or localhost.
+- Opening the file directly (\`file://\`) works for the basic UI, but service workers/PWA require a secure origin.
 
-## Como usar
+## Included in 2.0
+- Lightweight desktop, start menu, taskbar and draggable/minimize/maximize windows.
+- IndexedDB storage for files and tasks.
+- File manager: create folders/text files, import files (5 MB limit), rename/delete via right-click, download and export backup.
+- Text editor with automatic save and TXT export.
+- Task list with persistence.
+- Calculator with input validation (no eval).
+- Internal terminal commands: help, date, whoami, clear, ls, mkdir, touch, cat.
+- Light/dark theme, backup/restore and local settings.
+- Service worker caching for offline shell.
 
-1. Acesse online: [https://andermuchael-glitch.github.io/Doos/](https://andermuchael-glitch.github.io/Doos/)
-2. Ou baixe os arquivos e abra o `index.html` localmente
+## Storage and privacy
+Files and tasks remain in the current browser profile on the current device. Clearing browser site data may erase them. Export backups regularly. The login screen is a local profile selector, not secure authentication. No cloud sync is included.
 
-## Funcionalidades
+## Hardware targets
+The app avoids frameworks, external fonts and third-party runtime dependencies; apps load on demand and animations respect reduced-motion preferences. Actual performance depends on the browser and device. IndexedDB quota and file APIs vary by browser.
 
-- Tela de boot animada
-- Tela de login (nome de usuário é lembrado)
-- Desktop com ícones
-- Barra de tarefas com menu iniciar e relógio
-- Gerenciador de janelas (arrastar, minimizar, maximizar, fechar)
-- Aplicativos:
-  - Explorador de Arquivos
-  - Bloco de Notas (**com salvamento automático**)
-  - **Tarefas (Todo List com persistência)**
-  - Calculadora
-  - Terminal (com comandos)
-  - Navegador
-  - Paint
-  - Configurações (com opção de limpar dados)
-  - Jogo Snake
+## Roadmap
+Native OS integration, richer document formats, spreadsheet editor, PDF viewer, file-system access permission flow, robust file conflict handling, automated tests and signed releases are future work.
 
-## Banco de Dados / Persistência
+## Additional apps in 2.1
+- Process manager for Doos app windows (not OS processes).
+- Session download history for downloads initiated by the Doos apps.
+- Basic CSV spreadsheet editor with cell editing, import and export.
+- Local PDF viewer using the browser's built-in PDF support.
+- ZIP creator (uncompressed ZIP entries) for files stored in the Doos file manager.
+- Browser diagnostics using exposed Web APIs only.
+- App center listing the included apps.
 
-Atualmente o GrokOS usa o **localStorage** do navegador como banco de dados local:
-
-- Nome do usuário é salvo e restaurado
-- Conteúdo do Bloco de Notas é salvo automaticamente
-- Lista de Tarefas é persistida
-- Dados ficam apenas no seu navegador (privados e offline)
-
-### Próximos passos possíveis:
-
-- **IndexedDB**: para um sistema de arquivos virtual mais poderoso (suporta arquivos maiores e estruturas complexas)
-- **Firebase / Supabase**: para sincronizar dados entre dispositivos e ter um banco de dados real na nuvem
-- **OPFS (Origin Private File System)**: API moderna do navegador para arquivos grandes
-
-## Desenvolvido com Grok
-
-Divirta-se explorando o GrokOS!
+## Known limitations
+- The process manager cannot inspect or terminate other browser tabs or operating-system processes.
+- Download history is session-only; the browser owns the actual downloads folder.
+- Spreadsheet support is intentionally CSV-only, not XLSX formulas/macros.
+- PDF rendering depends on the browser's built-in PDF viewer.
+- ZIP files use the ZIP "stored" method (no compression); extraction is not yet included.
+- Hardware diagnostics report only information the browser exposes; no temperature, disk health, GPU benchmark or physical sensor tests.
+- Binary file blobs are not fully serialized by the current JSON backup format. Export those files separately before moving devices.
