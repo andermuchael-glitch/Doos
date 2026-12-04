@@ -51,3 +51,14 @@ Native OS integration, richer document formats, spreadsheet editor, PDF viewer, 
 - **Calendário:** visualização mensal e cadastro de compromissos com data e horário, armazenados localmente no navegador.
 - **Contatos:** cadastro, busca, edição e exclusão de contatos, com atalho para abrir conversa no WhatsApp.
 - **Privacidade:** calendário e contatos ficam no IndexedDB do navegador; não são enviados para servidores.
+
+
+## Doos OS 3.0 — interface futurista e novos aplicativos
+
+- **Cofre seguro:** gerenciador local de credenciais. Usa PBKDF2 (310.000 iterações) para derivar uma chave AES-256-GCM. A senha mestra não é armazenada; se for esquecida, o conteúdo não pode ser recuperado.
+- **Galeria:** visualiza imagens importadas no Explorador ou diretamente pela galeria.
+- **Música:** reproduz arquivos de áudio selecionados no dispositivo, com fila e controles básicos.
+- **Central de notificações:** histórico local de alertas, com marcação de leitura e limpeza.
+- **Interface:** tema futurista com superfícies translúcidas, detalhes neon ciano/violeta, grade de fundo e janelas com efeito de vidro.
+
+**Privacidade:** os aplicativos não enviam arquivos, fotos, músicas, contatos ou credenciais para servidores. O cofre armazena somente conteúdo criptografado no IndexedDB. O backup JSON pode conter o cofre criptografado e outros dados locais; mantenha esse arquivo protegido.
