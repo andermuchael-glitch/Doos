@@ -290,15 +290,32 @@
     async function localAgent(text){
       const q=text.toLowerCase().trim();
       const appMap=[['calculadora','calculator'],['arquivos','explorer'],['explorador','explorer'],['notas','notepad'],['bloco de notas','notepad'],['tarefas','tasks'],['calendário','calendar'],['agenda','calendar'],['contatos','contacts'],['galeria','gallery'],['música','music'],['cofre','vault'],['planilha','spreadsheet'],['pdf','pdf'],['terminal','terminal'],['notificações','notifications'],['diagnóstico','diagnostics']];
-      const openMatch=q.match(/(?:abrir|abra|iniciar|inicie|mostrar|mostre)\s+(?:o\s+|a\s+)?(.+)/);
+      const openMatch=q.match(/(?:abrir|abra|iniciar|inicie|mostrar|mostre)\\s+(?:o\\s+|a\\s+)?(.+)/);
       if(openMatch){const found=appMap.find(([label])=>openMatch[1].includes(label));if(found){openApp(found[1]);return 'Abrindo '+found[0]+'.';}}
-      if(q.includes('listar')&&q.includes('tarefa')||q.includes('minhas tarefas')){const list=(await all('tasks')).filter(t=>!t.done);return list.length?'Você tem '+list.length+' tarefa(s) pendente(s):\n'+list.slice(0,12).map((t,i)=>(i+1)+'. '+t.text).join('\n'):'Você não tem tarefas pendentes.';}
-      if(q.includes('quantas')&&q.includes('arquivo')||q.includes('buscar arquivo')||q.includes('procurar arquivo')){const list=(await all('files')).filter(x=>x.type==='file');const term=q.replace(/.*(?:chamado|nome|arquivo)\s+/,'').replace(/[?!.]/g,'').trim();const matches=list.filter(x=>!term||x.name.toLowerCase().includes(term));return matches.length?'Encontrei '+matches.length+' arquivo(s): '+matches.slice(0,10).map(x=>x.name).join(', '):'Não encontrei arquivos com esse nome.';}
+
+      const createMatch=text.match(/^(?:criar|adicionar|incluir)\\s+(?:uma?\\s+)?tarefa(?:\\s*[:—-]\\s*|\\s+)(.+)$/i);
+      if(createMatch){const taskText=createMatch[1].trim();if(taskText.length<2)return 'Escreva o que devo adicionar. Exemplo: criar tarefa: pagar a conta de luz.';await put('tasks',{id:uid(),text:taskText,done:false,created:Date.now()});notifyCenter('Tarefa adicionada','A tarefa "'+taskText+'" foi salva.');return 'Pronto! Adicionei a tarefa: '+taskText+'.';}
+
+      const completeMatch=text.match(/^(?:concluir|finalizar|marcar como conclu[ií]da?)\\s+(?:a\\s+)?tarefa(?:\\s*[:—-]\\s*|\\s+)(.+)$/i);
+      if(completeMatch){const term=completeMatch[1].trim().toLowerCase();const pending=(await all('tasks')).filter(t=>!t.done);const match=pending.find(t=>t.text.toLowerCase()===term)||pending.find(t=>t.text.toLowerCase().includes(term));if(!match)return 'Não encontrei uma tarefa pendente com esse texto. Peça para listar suas tarefas para conferir o nome.';await put('tasks',{...match,done:true});notifyCenter('Tarefa concluída','"' + match.text + '" foi marcada como concluída.');return 'Tarefa concluída: '+match.text+'.';}
+
+      if((q.includes('listar')&&q.includes('tarefa'))||q.includes('minhas tarefas')){const list=(await all('tasks')).filter(t=>!t.done);return list.length?'Você tem '+list.length+' tarefa(s) pendente(s):\\n'+list.slice(0,12).map((t,i)=>(i+1)+'. '+t.text).join('\\n'):'Você não tem tarefas pendentes.';}
+
+      if(q.includes('buscar arquivo')||q.includes('procurar arquivo')||q.includes('pesquisar nos arquivos')){const list=(await all('files')).filter(x=>x.type==='file');const term=q.replace(/.*(?:chamado|nome|arquivo|por)\\s+/,'').replace(/[?!.]/g,'').trim();const matches=list.filter(x=>x.name.toLowerCase().includes(term)||(typeof x.content==='string'&&x.content.toLowerCase().includes(term)));return matches.length?'Encontrei '+matches.length+' arquivo(s):\\n'+matches.slice(0,8).map(x=>'• '+x.name).join('\\n'):'Não encontrei arquivos correspondentes. Só consigo pesquisar o conteúdo de arquivos de texto armazenados no Doos.';}
+
       if(q.startsWith('calcular ')){try{return 'Resultado: '+evaluateMath(text.slice(9));}catch{return 'Não consegui interpretar essa conta. Exemplo: calcular 25 * 4 + 10';}}
-      if(q.includes('o que você consegue')||q.includes('o que voce consegue')||q.includes('o que você faz'))return 'No modo local posso abrir aplicativos, consultar suas tarefas e localizar arquivos. No modo online posso responder perguntas, explicar assuntos, resumir textos e ajudar a planejar. Ainda não executo ações destrutivas nem controlo o computador fora do Doos.';
-      if(q.includes('modo híbrido')||q.includes('modo hibrido'))return 'O modo híbrido combina dois caminhos: comandos locais, que funcionam mesmo sem internet e mantêm seus dados no navegador, e conversas online com um modelo de IA através de uma API protegida. Se a conexão falhar, tento responder localmente.';
-      if(q.includes('organizar meu dia')){const tasks=(await all('tasks')).filter(t=>!t.done);const events=await readMeta('calendar-events',[]);const today=new Date().toISOString().slice(0,10);const todays=events.filter(e=>e.date===today);return 'Resumo local de hoje:\n• '+tasks.length+' tarefa(s) pendente(s)\n• '+todays.length+' compromisso(s) no calendário'+(todays.length?'\n'+todays.map(e=>(e.time?e.time+' — ':'')+e.title).join('\n'):'')+'\n\nPosso ajudar a montar uma ordem de prioridades.';}
-      return 'Estou no modo local, sem acesso ao modelo online neste momento. Posso abrir aplicativos, consultar tarefas, localizar arquivos e fazer cálculos. Para perguntas mais amplas, conecte a internet e configure o serviço online.';
+      if(q.includes('o que você consegue')||q.includes('o que voce consegue')||q.includes('o que você faz'))return 'Posso abrir aplicativos, criar e concluir tarefas, consultar sua lista de tarefas, pesquisar nomes e conteúdo de arquivos de texto e fazer cálculos. Online, também respondo perguntas e ajudo a planejar. Não executo comandos arbitrários nem ações destrutivas.';
+      if(q.includes('modo híbrido')||q.includes('modo hibrido'))return 'O modo híbrido combina ações locais, que funcionam sem internet e mantêm seus dados no navegador, com respostas online por uma API protegida. Comandos reconhecidos são executados localmente; perguntas gerais seguem para a IA online. Se a conexão falhar, uso os recursos locais.';
+      if(q.includes('organizar meu dia')){const tasks=(await all('tasks')).filter(t=>!t.done);const events=await readMeta('calendar-events',[]);const today=new Date().toISOString().slice(0,10);const todays=events.filter(e=>e.date===today);return 'Resumo local de hoje:\\n• '+tasks.length+' tarefa(s) pendente(s)\\n• '+todays.length+' compromisso(s) no calendário'+(todays.length?'\\n'+todays.map(e=>(e.time?e.time+' — ':'')+e.title).join('\\n'):'')+'\\n\\nPosso ajudar a montar uma ordem de prioridades.';}
+      return 'Estou no modo local, sem acesso ao modelo online neste momento. Posso abrir aplicativos, gerenciar tarefas, pesquisar arquivos de texto e fazer cálculos.';
+    }
+    function isLocalCommand(text){
+      const q=text.trim();
+      return /^(?:abrir|abra|iniciar|inicie|mostrar|mostre)\\s+/i.test(q)
+        || /^(?:criar|adicionar|incluir)\\s+(?:uma?\\s+)?tarefa(?:\\s*[:—-]|\\s+)/i.test(q)
+        || /^(?:concluir|finalizar|marcar como conclu[ií]da?)\\s+(?:a\\s+)?tarefa(?:\\s*[:—-]|\\s+)/i.test(q)
+        || /^(?:calcular\\s+)/i.test(q)
+        || /(?:minhas tarefas|listar tarefas|buscar arquivo|procurar arquivo|pesquisar nos arquivos|organizar meu dia)/i.test(q);
     }
     async function onlineAgent(){
       const recent=history.slice(-12);
@@ -312,7 +329,9 @@
     async function send(text){
       if(busy||!text.trim())return;busy=true;$('#ai-send',root).disabled=true;$('#ai-input',root).value='';addMessage('user',text);
       const status=document.createElement('div');status.className='ai-thinking';status.textContent='Doos AI está pensando…';messages.append(status);messages.scrollTop=messages.scrollHeight;
-      try{if(navigator.onLine){try{setMode('◉ IA online');const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}catch(error){setMode('● Modo local');status.textContent='Conexão online indisponível. Usando recursos locais…';}}
+      try{
+        if(isLocalCommand(text)){setMode('⌁ Ação local');const answer=await localAgent(text);status.remove();addMessage('assistant',answer);return;}
+        if(navigator.onLine){try{setMode('◉ IA online');const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}catch(error){setMode('● Modo local');status.textContent='Conexão online indisponível. Usando recursos locais…';}}
         else{setMode('● Modo local');status.textContent='Sem internet. Usando recursos locais…';}
         const answer=await localAgent(text);status.remove();addMessage('assistant',answer);
       }catch(error){status.remove();addMessage('assistant','Não consegui concluir: '+error.message);}
