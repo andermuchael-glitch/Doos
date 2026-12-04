@@ -45,7 +45,12 @@ export default async function handler(req, res) {
     });
     res.status(200).json({ text: result.text, model: "openai/gpt-5.4" });
   } catch (error) {
-    console.error("Doos AI request failed:", error?.message || error);
-    res.status(502).json({ error: "O serviço de IA não respondeu. O modo local continua disponível." });
+    const detail = String(error?.message || "");
+    console.error("Doos AI request failed:", detail || error);
+    const billingIssue = /free AI Gateway credit|add a credit card|insufficient.*credit|billing/i.test(detail);
+    const message = billingIssue
+      ? "A IA online está sem crédito configurado no Vercel AI Gateway. Adicione uma forma de pagamento no AI Gateway ou configure uma chave de API de um provedor. O modo local continua disponível."
+      : "A IA online não conseguiu responder. Verifique a conexão e a configuração do serviço; o modo local continua disponível.";
+    res.status(502).json({ error: message });
   }
 }
