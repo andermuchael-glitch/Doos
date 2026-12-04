@@ -14,6 +14,10 @@
     about:{title:'Sobre o Doos',icon:'ℹ️',w:480,h:340},
     calendar:{title:'Calendário',icon:'📅',w:720,h:560},
     contacts:{title:'Contatos',icon:'👥',w:620,h:540},
+    vault:{title:'Cofre seguro',icon:'🔐',w:650,h:560},
+    gallery:{title:'Galeria',icon:'🖼️',w:820,h:600},
+    music:{title:'Música',icon:'🎧',w:620,h:500},
+    notifications:{title:'Notificações',icon:'🔔',w:560,h:500},
 
     processes:{title:'Processos',icon:'📊',w:620,h:460},
     downloads:{title:'Downloads',icon:'⬇️',w:620,h:440},
@@ -101,6 +105,10 @@
     if(name==='appstore')return appStore(root);
     if(name==='calendar')return calendarApp(root);
     if(name==='contacts')return contactsApp(root);
+    if(name==='vault')return vaultApp(root);
+    if(name==='gallery')return galleryApp(root,id);
+    if(name==='music')return musicApp(root,id);
+    if(name==='notifications')return notificationsApp(root);
   }
   async function explorer(root){
     let parent='root';root.innerHTML='<div class="toolbar"><button id="up">↑ Voltar</button><button id="new-folder">＋ Pasta</button><button id="new-file">＋ Texto</button><label class="button">Importar<input id="file-import" type="file" hidden multiple></label><button id="export-backup">Backup</button></div><div class="breadcrumb" id="crumb">Este computador</div><div class="file-grid" id="file-grid"></div>';
@@ -210,6 +218,59 @@
   }
   function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
 
+
+  async function notifyCenter(title,message){
+    const items=await readMeta('notification-items',[]);
+    items.unshift({id:uid(),title:String(title),message:String(message),time:Date.now(),read:false});
+    await writeMeta('notification-items',items.slice(0,80));
+    notify(title+': '+message);
+  }
+  async function vaultApp(root){
+    if(!crypto?.subtle){root.innerHTML='<h2>Cofre seguro indisponível</h2><p>Este navegador não oferece criptografia Web Crypto neste contexto. Acesse o Doos por HTTPS.</p>';return;}
+    let entries=[],unlocked=false;
+    root.innerHTML='<div class="vault-lock"><div class="vault-symbol">🔐</div><h2>Cofre seguro</h2><p>Seus dados são criptografados no próprio navegador com AES-GCM e uma chave derivada da sua senha mestra.</p><form id="vault-unlock" class="vault-form"><input id="vault-master" type="password" autocomplete="current-password" placeholder="Senha mestra (mín. 10 caracteres)" minlength="10" required><button class="primary">Desbloquear / Criar cofre</button></form><p class="muted">A senha mestra não é salva. Se esquecê-la, não será possível recuperar o cofre.</p><p id="vault-error" class="muted"></p></div>';
+    const encoder=new TextEncoder(),decoder=new TextDecoder();
+    const derive=async(password,salt)=>{const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);};
+    const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes)));
+    const un64=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+    async function persist(password){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await derive(password,salt),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encoder.encode(JSON.stringify(entries)));await writeMeta('password-vault',{salt:b64(salt),iv:b64(iv),cipher:b64(cipher),version:1});}
+    function render(){
+      root.innerHTML='<div class="vault-head"><div><h2>🔐 Cofre seguro</h2><p class="muted">Criptografia AES-256-GCM • armazenamento local</p></div><button id="vault-lock">Bloquear</button></div><form id="vault-add" class="vault-form"><input id="vault-site" placeholder="Site ou serviço" required><input id="vault-user" placeholder="Usuário / e-mail" required><input id="vault-pass" type="password" placeholder="Senha" required><input id="vault-notes" placeholder="Observações (opcional)"><button class="primary">＋ Salvar credencial</button></form><div class="toolbar"><input id="vault-search" placeholder="Buscar no cofre…"></div><div id="vault-list" class="vault-list"></div><p class="muted">Não use a mesma senha mestra de outros serviços. Faça backup seguro do cofre criptografado se precisar migrar de navegador.</p>';
+      const list=$('#vault-list',root);
+      function draw(){const q=$('#vault-search',root).value.toLowerCase();list.replaceChildren();const matches=entries.filter(e=>(e.site+' '+e.username+' '+e.notes).toLowerCase().includes(q));if(!matches.length){list.textContent='Nenhuma credencial cadastrada.';return;}matches.forEach(entry=>{const card=document.createElement('article');card.className='vault-entry';const info=document.createElement('div');const site=document.createElement('strong');site.textContent=entry.site;const user=document.createElement('p');user.textContent=entry.username;const pass=document.createElement('input');pass.type='password';pass.readOnly=true;pass.value=entry.password;pass.setAttribute('aria-label','Senha armazenada');info.append(site,user,pass);const actions=document.createElement('div');actions.className='vault-actions';const reveal=document.createElement('button');reveal.textContent='Mostrar';reveal.onclick=()=>{pass.type=pass.type==='password'?'text':'password';reveal.textContent=pass.type==='password'?'Mostrar':'Ocultar';};const copy=document.createElement('button');copy.textContent='Copiar';copy.onclick=async()=>{try{await navigator.clipboard.writeText(entry.password);notify('Senha copiada.');}catch{notify('Não foi possível acessar a área de transferência.');}};const remove=document.createElement('button');remove.textContent='Excluir';remove.onclick=async()=>{if(confirm('Excluir esta credencial?')){entries=entries.filter(x=>x.id!==entry.id);await persist(root.dataset.master);draw();}};actions.append(reveal,copy,remove);card.append(info,actions);list.append(card);});}
+      $('#vault-add',root).onsubmit=async e=>{e.preventDefault();entries.push({id:uid(),site:$('#vault-site',root).value.trim(),username:$('#vault-user',root).value.trim(),password:$('#vault-pass',root).value,notes:$('#vault-notes',root).value});await persist(root.dataset.master);e.target.reset();draw();notify('Credencial criptografada e salva.');};
+      $('#vault-search',root).oninput=draw;$('#vault-lock',root).onclick=()=>{entries=[];unlocked=false;vaultApp(root);};root.dataset.master=root.dataset.master||'';draw();
+    }
+    $('#vault-unlock',root).onsubmit=async e=>{e.preventDefault();const password=$('#vault-master',root).value;const error=$('#vault-error',root);error.textContent='';try{const saved=await readMeta('password-vault',null);if(!saved){entries=[];root.dataset.master=password;await persist(password);}else{const key=await derive(password,un64(saved.salt));const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(saved.iv)},key,un64(saved.cipher));entries=JSON.parse(decoder.decode(plain));root.dataset.master=password;}unlocked=true;render();}catch{error.textContent='Senha mestra incorreta ou cofre corrompido.';}};
+  }
+  async function galleryApp(root,id){
+    let urls=[];const files=(await all('files')).filter(f=>f.type==='file'&&(f.mime||'').startsWith('image/')&&f.blob instanceof Blob);
+    root.innerHTML='<div class="toolbar"><label class="button">＋ Importar imagens<input id="gallery-import" type="file" accept="image/*" multiple hidden></label><input id="gallery-search" placeholder="Buscar imagem…"><span class="muted">'+files.length+' imagem(ns)</span></div><div id="gallery-grid" class="gallery-grid"></div><p class="muted">A galeria mostra imagens importadas no Explorador ou adicionadas aqui. Arquivos permanecem neste dispositivo.</p>';
+    const grid=$('#gallery-grid',root);
+    function cleanup(){urls.forEach(URL.revokeObjectURL);urls=[];}
+    state.windows.get(id).cleanup=cleanup;
+    async function draw(){cleanup();grid.replaceChildren();const q=$('#gallery-search',root).value.toLowerCase();const filtered=files.filter(f=>f.name.toLowerCase().includes(q));if(!filtered.length){grid.textContent='Nenhuma imagem encontrada. Importe imagens para começar.';return;}filtered.forEach(f=>{const url=URL.createObjectURL(f.blob);urls.push(url);const card=document.createElement('button');card.className='gallery-card';const img=document.createElement('img');img.src=url;img.alt=f.name;const name=document.createElement('span');name.textContent=f.name;card.append(img,name);card.onclick=()=>{const w=window.open(url,'_blank','noopener');if(!w)notify('O navegador bloqueou a nova aba.');};grid.append(card);});}
+    $('#gallery-search',root).oninput=draw;
+    $('#gallery-import',root).onchange=async e=>{for(const file of e.target.files){if(!file.type.startsWith('image/'))continue;if(file.size>12*1024*1024){notify(file.name+' excede 12 MB.');continue;}const record={id:uid(),name:file.name,type:'file',mime:file.type,parent:'root',blob:file,updated:Date.now()};await put('files',record);files.push(record);}await draw();};
+    await draw();
+  }
+  function musicApp(root,id){
+    let tracks=[],current=-1,urls=[];root.innerHTML='<div class="music-stage"><div class="music-disc">♫</div><h2 id="music-title">Sua biblioteca</h2><p id="music-subtitle" class="muted">Adicione músicas do dispositivo</p><audio id="music-audio" controls preload="metadata"></audio><div class="music-controls"><button id="music-prev">⏮</button><button id="music-play" class="primary">▶ Reproduzir</button><button id="music-next">⏭</button></div><label class="button">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*" multiple hidden></label></div><div class="music-list" id="music-list"></div><p class="muted">Reprodução local. As músicas não são enviadas nem copiadas para a nuvem.</p>';
+    const audio=$('#music-audio',root),list=$('#music-list',root);
+    function cleanup(){audio.pause();urls.forEach(URL.revokeObjectURL);urls=[];}
+    state.windows.get(id).cleanup=cleanup;
+    function play(index){if(!tracks.length)return;current=(index+tracks.length)%tracks.length;audio.src=tracks[current].url;$('#music-title',root).textContent=tracks[current].name;$('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length;audio.play().catch(()=>notify('Toque em reproduzir para iniciar o áudio.'));draw();}
+    function draw(){list.replaceChildren();tracks.forEach((t,i)=>{const b=document.createElement('button');b.className='music-track'+(i===current?' active':'');b.textContent=(i===current?'♫  ':'')+t.name;b.onclick=()=>play(i);list.append(b);});}
+    $('#music-files',root).onchange=e=>{for(const file of e.target.files){if(!file.type.startsWith('audio/'))continue;tracks.push({name:file.name,url:URL.createObjectURL(file)});}if(current<0&&tracks.length)play(0);else draw();};
+    $('#music-play',root).onclick=()=>{if(!tracks.length)return notify('Adicione músicas primeiro.');if(audio.paused)audio.play();else audio.pause();};
+    $('#music-prev',root).onclick=()=>play(current-1);$('#music-next',root).onclick=()=>play(current+1);audio.onended=()=>play(current+1);audio.onplay=()=>$('#music-play',root).textContent='Ⅱ Pausar';audio.onpause=()=>$('#music-play',root).textContent='▶ Reproduzir';
+  }
+  async function notificationsApp(root){
+    let items=await readMeta('notification-items',[]);
+    root.innerHTML='<div class="toolbar"><button id="notif-read">Marcar todas como lidas</button><button id="notif-clear" class="danger">Limpar histórico</button></div><div id="notif-list" class="notification-list"></div><p class="muted">Notificações do próprio Doos, armazenadas neste dispositivo.</p>';
+    function draw(){const list=$('#notif-list',root);list.replaceChildren();if(!items.length){list.textContent='Você está em dia. Nenhuma notificação.';return;}items.forEach(n=>{const card=document.createElement('article');card.className='notification-card'+(n.read?' read':'');const title=document.createElement('strong');title.textContent=n.title;const msg=document.createElement('p');msg.textContent=n.message;const time=document.createElement('small');time.textContent=new Date(n.time).toLocaleString('pt-BR');const mark=document.createElement('button');mark.textContent=n.read?'Lida':'Marcar lida';mark.onclick=async()=>{n.read=true;await writeMeta('notification-items',items);draw();};card.append(title,msg,time,mark);list.append(card);});}
+    $('#notif-read',root).onclick=async()=>{items.forEach(n=>n.read=true);await writeMeta('notification-items',items);draw();};$('#notif-clear',root).onclick=async()=>{if(confirm('Limpar todas as notificações?')){items=[];await writeMeta('notification-items',items);draw();}};draw();
+  }
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
   async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
   document.addEventListener('DOMContentLoaded',boot);
