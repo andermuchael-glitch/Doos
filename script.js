@@ -40,7 +40,7 @@
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce) document.body.classList.add('reduce-motion');
     setTimeout(()=>{$('#boot').hidden=true;$('#login').hidden=false;},350);
-    $('#login-form').addEventListener('submit',e=>{e.preventDefault();state.user=$('#login-name').value.trim()||'Usuário';localStorage.setItem('doos_user',state.user);$('#login').hidden=true;$('#desktop').hidden=false;startClock();});
+    $('#login-form').addEventListener('submit',e=>{e.preventDefault();state.user=$('#login-name').value.trim()||'Usuário';localStorage.setItem('doos_user',state.user);$('#welcome-user').textContent=state.user;$('#login').hidden=true;$('#desktop').hidden=false;startClock();});
     $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
     $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
     $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{openApp(el.dataset.app);$('#start-menu').classList.add('hidden');}));
