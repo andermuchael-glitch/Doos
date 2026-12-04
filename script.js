@@ -352,7 +352,7 @@
       const recent=history.slice(-12);
       const context='Sistema: Doos OS. Aplicativos disponíveis: '+Object.keys(apps).join(', ')+'. Perfil: '+(state.user||'Usuário')+'. Não incluir dados privados automaticamente.';
       const controller=new AbortController();
-      const timeout=setTimeout(()=>controller.abort(),25000);
+      const timeout=setTimeout(()=>controller.abort(),60000);
       try{
         const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({messages:recent,context}),signal:controller.signal,cache:'no-store'});
         const data=await response.json().catch(()=>({}));
@@ -360,7 +360,7 @@
         if(typeof data.text!=='string'||!data.text.trim())throw Error('A IA não retornou uma resposta.');
         return data.text;
       }catch(error){
-        if(error.name==='AbortError')throw Error('O serviço online demorou mais de 25 segundos para responder.');
+        if(error.name==='AbortError')throw Error('O serviço online demorou mais de 60 segundos para responder.');
         throw error;
       }finally{clearTimeout(timeout);}
     }
