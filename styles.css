@@ -284,3 +284,20 @@ input,textarea,select{background:#071426!important;border-color:#63dfff42!import
  .book-tools button{min-width:30px;padding:6px}
  .book-reader.focus-mode .book-reading{padding:14px 4px}
 }
+
+/* PDF text selection, highlights and integrated notes */
+.book-tools #pdf-mark{background:linear-gradient(120deg,#f7d76a,#f4a94c);color:#382509;border-color:#ffe08a;font-weight:850}
+.book-tools #pdf-notes{background:linear-gradient(120deg,#6deaff,#9e8aff);color:#081629;font-weight:850}
+.book-page-wrap{position:relative;isolation:isolate}
+.pdf-text-layer{position:absolute;inset:0;overflow:hidden;line-height:1;opacity:.22;user-select:text;-webkit-user-select:text;z-index:2}
+.pdf-text-layer span{position:absolute;color:transparent;white-space:pre;transform-origin:0 0;cursor:text}
+.pdf-text-layer ::selection{background:#ffdf4d99;color:transparent}
+.pdf-mark-layer{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+.pdf-mark-layer i{position:absolute;display:block;background:#ffe45b66;border-radius:2px;mix-blend-mode:multiply}
+.book-notes{display:none;gap:8px;margin-top:12px;padding:10px;border:1px solid #6bdfff32;border-radius:12px;background:#10243a}
+.book-notes.notes-open{display:grid}
+.book-notes-head{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.book-notes-head strong{font-size:11px;color:#e6f7ff}.book-notes-head small,.book-note-save{font-size:9px;color:#81a4c6}
+.book-notes textarea{width:100%;min-height:125px;resize:vertical;border:1px solid #6bdfff35;border-radius:8px;padding:9px;font:12px/1.55 inherit;background:#08182a!important}
+.book-notes button{font-size:9px;padding:7px;border-radius:8px;border:1px solid #ff9a9a44;background:#482b3b;color:#ffd5dc}
+@media(max-width:680px){.book-notes{grid-column:1/-1}.book-notes textarea{min-height:75px}.book-notes.notes-open{display:grid}.book-tip{display:none}.book-tools #pdf-mark,.book-tools #pdf-notes{font-size:10px;padding:6px 8px}}
