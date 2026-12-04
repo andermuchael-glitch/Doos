@@ -278,7 +278,7 @@
 
   async function doosAI(root,id){
     const endpointKey='doos_ai_endpoint';
-    const defaultEndpoint='https://doos-ai-api.vercel.app/api/chat';
+    const defaultEndpoint='https://doos-ai-api-andermuchael-5187.vercel.app/api/chat';
     let endpoint=localStorage.getItem(endpointKey)||defaultEndpoint;
     let history=await readMeta('doos-ai-history',[]);
     let busy=false;
