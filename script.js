@@ -54,22 +54,23 @@ document.getElementById('logout-btn').addEventListener('click', () => {
     location.reload();
 });
 
-// Open apps from icons and start menu
-document.querySelectorAll('.icon, .start-app').forEach(el => {
-    el.addEventListener('dblclick', () => openApp(el.dataset.app));
-    el.addEventListener('click', (e) => {
-        if (e.target.closest('.start-app')) {
-            openApp(el.dataset.app);
-            startMenu.classList.add('hidden');
-        }
+// Open apps from icons (single click) and start menu
+document.querySelectorAll('.icon').forEach(icon => {
+    icon.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // Select visual
+        document.querySelectorAll('.icon').forEach(i => i.style.background = '');
+        icon.style.background = 'rgba(255,255,255,0.15)';
+        // Open app
+        openApp(icon.dataset.app);
     });
 });
 
-// Desktop icons single click selects, double opens
-document.querySelectorAll('.icon').forEach(icon => {
-    icon.addEventListener('click', () => {
-        document.querySelectorAll('.icon').forEach(i => i.style.background = '');
-        icon.style.background = 'rgba(255,255,255,0.15)';
+document.querySelectorAll('.start-app').forEach(el => {
+    el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openApp(el.dataset.app);
+        startMenu.classList.add('hidden');
     });
 });
 
