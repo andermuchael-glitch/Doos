@@ -248,3 +248,39 @@ input,textarea,select{background:#071426!important;border-color:#63dfff42!import
 .book-empty{margin:auto;max-width:380px;text-align:center;padding:28px;color:#a8bfd8}.book-empty>div{font-size:52px;color:#6ceaff;text-shadow:0 0 28px #55dfff70}.book-empty h3{color:#eaf7ff;font-size:19px;margin:12px 0 8px}.book-empty p{font-size:12px;line-height:1.7;margin:0 0 18px}
 .book-footer{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid #70dfff24;background:#0a1728;color:#7896b7;font-size:9px;letter-spacing:.1em}
 @media(max-width:680px){.book-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(300px,1fr)}.book-sidebar{display:grid;grid-template-columns:repeat(4,1fr);align-items:center;padding:8px;gap:6px;border-right:0;border-bottom:1px solid #72dfff25}.book-side-title,.book-tip{display:none}.book-sidebar button{font-size:9px;padding:7px 5px;text-align:center}.book-progress{grid-column:1/-1;grid-template-columns:70px 1fr 35px;align-items:center;margin:3px 4px}.book-toolbar{gap:7px;padding:8px}.book-tools{width:100%;justify-content:flex-end}.book-reading{padding:12px 5px;min-height:300px}.book-page-wrap{padding:7px}.book-footer{font-size:8px}}
+
+/* Doos Reader 2.0 — conforto, foco e leitura sem cortes */
+.book-reader{height:100%;min-height:0;max-height:100%;border-radius:12px}
+.book-toolbar{position:relative;z-index:2;min-height:62px}
+.book-tools button{min-width:34px;min-height:34px;font-weight:700}
+.book-tools button[aria-pressed="true"]{background:linear-gradient(130deg,#24516a,#44366d);border-color:#72edff;box-shadow:0 0 16px #53eaff30;color:#fff}
+.book-layout{min-height:0;overflow:hidden}
+.book-sidebar{overflow:auto}
+.book-reading{min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-behavior:smooth}
+.book-page-wrap{margin:0 auto 28px;padding:clamp(9px,1.5vw,18px);border-radius:5px;background:linear-gradient(145deg,#35475c,#1c2b40);box-shadow:0 24px 65px #0009,0 2px 0 #ffffff20 inset}
+.book-page-wrap canvas{background:#fff;max-width:100%;height:auto!important}
+.book-reading.night .book-page-wrap{background:#111b2a;border-color:#34465c}
+.book-reading.night canvas{filter:sepia(.3) brightness(.76) contrast(.92)}
+.book-reader.focus-mode .book-layout{grid-template-columns:minmax(0,1fr)}
+.book-reader.focus-mode .book-sidebar,.book-reader.focus-mode .book-footer{display:none}
+.book-reader.focus-mode .book-toolbar{background:linear-gradient(100deg,#101f34,#191832)}
+.book-reader.focus-mode .book-reading{padding:clamp(18px,4vh,42px) clamp(12px,8vw,100px)}
+.book-reader.focus-mode .book-page-wrap{margin-bottom:36px}
+.book-reader:fullscreen{width:100vw;height:100vh;min-height:0;border:0;border-radius:0;background:#091321}
+.book-reader:fullscreen .book-reading{padding:4vh 8vw}
+.book-reader:fullscreen .book-page-wrap{margin-bottom:5vh}
+.book-progress>div{cursor:pointer}
+.book-empty{width:min(100%,420px)}
+.book-tip{line-height:1.75}
+@media(max-width:680px){
+ .book-reader{min-height:0}
+ .book-layout{grid-template-rows:auto minmax(0,1fr)}
+ .book-sidebar{grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+ .book-reading{min-height:0;padding:12px 5px}
+ .book-page-wrap{padding:5px;margin-bottom:16px}
+ .book-tools{width:auto;flex:1;justify-content:flex-end;flex-wrap:wrap}
+ .book-toolbar{flex-wrap:nowrap}
+ .book-doc{max-width:36vw}
+ .book-tools button{min-width:30px;padding:6px}
+ .book-reader.focus-mode .book-reading{padding:14px 4px}
+}
