@@ -313,7 +313,7 @@
     let endpoint=localStorage.getItem(endpointKey)||defaultEndpoint;
     let history=await readMeta('doos-ai-history',[]);
     let busy=false;
-    root.innerHTML='<div class="ai-shell"><header class="ai-head"><div class="ai-orb">✦</div><div class="ai-heading"><strong>DOOS AI</strong><small>Assistente pessoal do sistema</small></div><span class="ai-mode" id="ai-mode">● Modo local</span><button id="ai-settings" title="Configurar conexão">⚙</button></header><div class="ai-capabilities"><span>✦ Híbrido</span><span>⌁ Ações locais</span><span>◉ Privacidade</span></div><section id="ai-messages" class="ai-messages" aria-live="polite"></section><div class="ai-suggestions"><button data-prompt="O que você consegue fazer no Doos?">O que você faz?</button><button data-prompt="Liste minhas tarefas pendentes.">Minhas tarefas</button><button data-prompt="Me ajude a organizar meu dia.">Organizar meu dia</button><button data-prompt="Explique como funciona o modo híbrido.">Modo híbrido</button></div><form id="ai-form" class="ai-compose"><button type="button" id="ai-mic" title="Falar">🎙</button><textarea id="ai-input" rows="1" maxlength="4000" placeholder="Converse com o Doos AI…" required></textarea><button class="primary" id="ai-send">➤</button></form><p class="ai-foot">Modo local funciona sem internet. Modo online envia sua mensagem ao serviço seguro Doos AI.</p></div>';
+    root.innerHTML='<div class="ai-shell"><header class="ai-head"><div class="ai-orb">✦</div><div class="ai-heading"><strong>DOOS AI</strong><small>Assistente pessoal do sistema</small></div><span class="ai-mode" id="ai-mode">◉ HÍBRIDO • pronto</span><button id="ai-settings" title="Configurar conexão">⚙</button></header><div class="ai-capabilities"><span>✦ Híbrido</span><span>⌁ Ações locais</span><span>◉ Privacidade</span></div><section id="ai-messages" class="ai-messages" aria-live="polite"></section><div class="ai-suggestions"><button data-prompt="O que você consegue fazer no Doos?">O que você faz?</button><button data-prompt="Liste minhas tarefas pendentes.">Minhas tarefas</button><button data-prompt="Me ajude a organizar meu dia.">Organizar meu dia</button><button data-prompt="Explique como funciona o modo híbrido.">Modo híbrido</button></div><form id="ai-form" class="ai-compose"><button type="button" id="ai-mic" title="Falar">🎙</button><textarea id="ai-input" rows="1" maxlength="4000" placeholder="Converse com o Doos AI…" required></textarea><button class="primary" id="ai-send">➤</button></form><p class="ai-foot">Híbrido: ações locais no Doos + inteligência online quando conectada. Perguntas são enviadas ao serviço Doos AI.</p></div>';
     const messages=$('#ai-messages',root);
     function addMessage(role,content,save=true){const item=document.createElement('article');item.className='ai-message '+role;const label=document.createElement('small');label.textContent=role==='user'?'VOCÊ':'DOOS AI';const text=document.createElement('p');text.textContent=content;item.append(label,text);messages.append(item);messages.scrollTop=messages.scrollHeight;if(save){history.push({role,content});history=history.slice(-24);writeMeta('doos-ai-history',history).catch(()=>{});}}
     function paintHistory(){messages.replaceChildren();if(!history.length){addMessage('assistant','Olá! Sou o Doos AI. Posso conversar, ajudar com tarefas e abrir aplicativos. Se a internet cair, continuo funcionando no modo local.',false);return;}history.forEach(m=>addMessage(m.role,m.content,false));}
@@ -351,21 +351,30 @@
     async function onlineAgent(){
       const recent=history.slice(-12);
       const context='Sistema: Doos OS. Aplicativos disponíveis: '+Object.keys(apps).join(', ')+'. Perfil: '+(state.user||'Usuário')+'. Não incluir dados privados automaticamente.';
-      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:recent,context})});
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw Error(data.error||'Serviço online indisponível.');
-      if(typeof data.text!=='string'||!data.text.trim())throw Error('A IA não retornou uma resposta.');
-      return data.text;
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),25000);
+      try{
+        const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({messages:recent,context}),signal:controller.signal,cache:'no-store'});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw Error(data.error||('Serviço Doos AI respondeu com HTTP '+response.status+'.'));
+        if(typeof data.text!=='string'||!data.text.trim())throw Error('A IA não retornou uma resposta.');
+        return data.text;
+      }catch(error){
+        if(error.name==='AbortError')throw Error('O serviço online demorou mais de 25 segundos para responder.');
+        throw error;
+      }finally{clearTimeout(timeout);}
     }
     async function send(text){
       if(busy||!text.trim())return;busy=true;$('#ai-send',root).disabled=true;$('#ai-input',root).value='';addMessage('user',text);
       const status=document.createElement('div');status.className='ai-thinking';status.textContent='Doos AI está pensando…';messages.append(status);messages.scrollTop=messages.scrollHeight;
       try{
-        if(isLocalCommand(text)){setMode('⌁ Ação local');const answer=await localAgent(text);status.remove();addMessage('assistant',answer);return;}
-        if(navigator.onLine){try{setMode('◉ IA online');const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}catch(error){setMode('● Modo local');status.textContent='Conexão online indisponível. Usando recursos locais…';}}
-        else{setMode('● Modo local');status.textContent='Sem internet. Usando recursos locais…';}
+        if(isLocalCommand(text)){setMode('⌁ HÍBRIDO • ação local');const answer=await localAgent(text);status.remove();addMessage('assistant',answer);return;}
+        if(navigator.onLine){
+          try{setMode('◉ HÍBRIDO • IA online');status.textContent='Consultando a IA online…';const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}
+          catch(error){setMode('⚠ HÍBRIDO • contingência local');status.textContent='A conexão com a IA online falhou ('+error.message+'). Tentando recursos locais…';}
+        }else{setMode('● HÍBRIDO • offline');status.textContent='Sem internet. Tentando responder com recursos locais…';}
         const answer=await localAgent(text);status.remove();addMessage('assistant',answer);
-      }catch(error){status.remove();addMessage('assistant','Não consegui concluir: '+error.message);}
+      }catch(error){status.remove();setMode('⚠ HÍBRIDO • erro');addMessage('assistant','Não consegui concluir: '+error.message);}
       finally{busy=false;$('#ai-send',root).disabled=false;$('#ai-input',root).focus();}
     }
     $('#ai-form',root).onsubmit=e=>{e.preventDefault();send($('#ai-input',root).value);};
