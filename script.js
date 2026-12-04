@@ -27,6 +27,7 @@
     zip:{title:'Compactador ZIP',icon:'🗜️',w:620,h:480},
     diagnostics:{title:'Diagnóstico',icon:'🩺',w:620,h:500},
     appstore:{title:'Central de apps',icon:'🧩',w:620,h:500},
+    games:{title:'Doos Arcade',icon:'🎮',w:820,h:640},
   };
   const dbPromise = new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)){ resolve(null); return; }
@@ -106,6 +107,7 @@
     if(name==='zip')return zipTool(root);
     if(name==='diagnostics')return diagnostics(root);
     if(name==='appstore')return appStore(root);
+    if(name==='games')return gamesApp(root,id);
     if(name==='calendar')return calendarApp(root);
     if(name==='contacts')return contactsApp(root);
     if(name==='vault')return vaultApp(root);
@@ -220,7 +222,7 @@
     $('#contact-form',root).onsubmit=async e=>{e.preventDefault();contacts.push({id:uid(),name:$('#contact-name',root).value.trim(),phone:$('#contact-phone',root).value.trim(),email:$('#contact-email',root).value.trim()});await save();e.target.reset();draw();notify('Contato salvo.');notifyCenter('Contato adicionado','Um novo contato foi salvo no Doos.');};
     $('#contact-search',root).oninput=draw;draw();
   }
-  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos'],['doosai','✦','Doos AI','Assistente híbrido online e offline']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
+  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos'],['doosai','✦','Doos AI','Assistente híbrido online e offline'],['games','🎮','Doos Arcade','Jogos funcionais: memória, jogo da velha e Snake']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
 
 
   async function notifyCenter(title,message){
@@ -383,6 +385,50 @@
     $('#ai-mic',root).onclick=()=>{const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){notify('Reconhecimento de voz não disponível neste navegador.');return;}const rec=new Speech();rec.lang='pt-BR';rec.onresult=e=>{$('#ai-input',root).value=e.results[0][0].transcript;};rec.onerror=()=>notify('Não foi possível reconhecer a voz.');rec.start();};
     paintHistory();
   }
+
+  function gamesApp(root,id){
+    root.innerHTML=`<div class="arcade-shell">
+      <div class="arcade-head"><div><span class="arcade-kicker">DOOS OS • GAME CENTER</span><h2>Doos Arcade</h2><p>Jogos leves, rápidos e totalmente locais</p></div><div class="arcade-score"><small>SESSÃO</small><strong id="arcade-total">0</strong><small>pontos</small></div></div>
+      <nav class="arcade-tabs"><button data-game="memory" class="active">🧠 Memória</button><button data-game="tictactoe">⭕ Jogo da velha</button><button data-game="snake">🐍 Snake</button></nav>
+      <section id="arcade-stage" class="arcade-stage"></section>
+      <p class="arcade-note">◆ Sem anúncios • Sem cadastro • Recordes salvos neste dispositivo</p>
+    </div>`;
+    let total=Number(localStorage.getItem('doos_arcade_score')||0),cleanup=()=>{};
+    const stage=$('#arcade-stage',root),score=$('#arcade-total',root);score.textContent=total;
+    function award(n){total+=n;score.textContent=total;localStorage.setItem('doos_arcade_score',String(total));}
+    function select(name){cleanup();cleanup=()=>{};root.querySelectorAll('[data-game]').forEach(b=>b.classList.toggle('active',b.dataset.game===name));if(name==='memory')memory();if(name==='tictactoe')tic();if(name==='snake')snake();}
+    function memory(){
+      const symbols=['✦','◈','⬡','⚡','☾','❖','✿','◎'];let deck=[...symbols,...symbols].sort(()=>Math.random()-.5),open=[],matched=new Set(),moves=0,locked=false;
+      stage.innerHTML='<div class="game-toolbar"><div><strong>Memória neural</strong><small>Encontre os 8 pares</small></div><span id="mem-moves">0 jogadas</span><button id="mem-reset">Reiniciar</button></div><div class="memory-grid">'+deck.map((_,i)=>'<button class="memory-card" data-card="'+i+'" aria-label="Carta fechada">?</button>').join('')+'</div><p class="game-help">Dica: memorize as posições e encontre os pares.</p>';
+      const movesEl=$('#mem-moves',stage);
+      stage.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>{const i=+b.dataset.card;if(locked||matched.has(i)||open.includes(i))return;b.textContent=deck[i];b.classList.add('revealed');open.push(i);if(open.length===2){moves++;movesEl.textContent=moves+' jogadas';if(deck[open[0]]===deck[open[1]]){open.forEach(n=>{matched.add(n);stage.querySelector('[data-card="'+n+'"]').classList.add('matched');});open=[];award(10);if(matched.size===16){award(Math.max(10,100-moves));notify('Memória concluída! Pontos extras: '+Math.max(10,100-moves));}}else{locked=true;const pair=[...open];setTimeout(()=>{pair.forEach(n=>{const c=stage.querySelector('[data-card="'+n+'"]');if(c){c.textContent='?';c.classList.remove('revealed');}});open=[];locked=false;},650);}}});
+      $('#mem-reset',stage).onclick=memory;
+    }
+    function tic(){
+      let board=Array(9).fill(''),turn='X',done=false;const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      stage.innerHTML='<div class="game-toolbar"><div><strong>Jogo da velha</strong><small>Você é X • computador é O</small></div><span id="tic-status">Sua vez</span><button id="tic-reset">Nova partida</button></div><div class="tic-board">'+board.map((_,i)=>'<button data-cell="'+i+'"></button>').join('')+'</div><p class="game-help">Vença o computador formando uma linha de três símbolos.</p>';
+      const status=$('#tic-status',stage);
+      function winner(){for(const line of wins){const [a,b,c]=line;if(board[a]&&board[a]===board[b]&&board[b]===board[c])return board[a];}return board.every(Boolean)?'draw':null;}
+      function draw(){board.forEach((v,i)=>{const b=stage.querySelector('[data-cell="'+i+'"]');b.textContent=v;b.className=v?'mark-'+v.toLowerCase():'';b.disabled=!!v||done;});}
+      function finish(){const w=winner();if(!w)return false;done=true;status.textContent=w==='X'?'Você venceu!':w==='O'?'Computador venceu':'Empate';if(w==='X')award(30);draw();return true;}
+      function computer(){const free=board.map((v,i)=>v?null:i).filter(v=>v!==null);if(!free.length)return;const choice=free.find(i=>{board[i]='O';const win=winner()==='O';board[i]='';return win;})??free.find(i=>{board[i]='X';const block=winner()==='X';board[i]='';return block;})??(board[4]===''&&free.includes(4)?4:free[Math.floor(Math.random()*free.length)]);board[choice]='O';draw();finish();}
+      stage.querySelectorAll('[data-cell]').forEach(b=>b.onclick=()=>{const i=+b.dataset.cell;if(done||board[i])return;board[i]='X';draw();if(!finish()){computer();if(!done)status.textContent='Sua vez';}});
+      $('#tic-reset',stage).onclick=tic;draw();
+    }
+    function snake(){
+      stage.innerHTML='<div class="game-toolbar"><div><strong>Snake cyber</strong><small>Use as setas ou WASD • Espaço pausa</small></div><span id="snake-score">0 pontos</span><button id="snake-start">Iniciar</button></div><canvas id="snake-canvas" width="480" height="360" class="snake-canvas" aria-label="Tabuleiro do Snake"></canvas><p class="game-help">Colete os núcleos luminosos e não bata nas paredes ou em si mesmo.</p><div class="snake-mobile"><button data-dir="up">↑</button><div><button data-dir="left">←</button><button data-dir="down">↓</button><button data-dir="right">→</button></div></div>';
+      const canvas=$('#snake-canvas',stage),ctx=canvas.getContext('2d'),cell=20,cols=24,rows=18;let body,dir,next,food,points,timer,paused=true,ended=false;
+      function reset(){clearInterval(timer);body=[{x:8,y:9},{x:7,y:9},{x:6,y:9}];dir={x:1,y:0};next=dir;food={x:16,y:9};points=0;paused=true;ended=false;$('#snake-score',stage).textContent='0 pontos';$('#snake-start',stage).textContent='Iniciar';paint();}
+      function paint(){ctx.fillStyle='#071426';ctx.fillRect(0,0,480,360);ctx.strokeStyle='#16324a';for(let x=0;x<=cols;x++){ctx.beginPath();ctx.moveTo(x*cell,0);ctx.lineTo(x*cell,360);ctx.stroke();}for(let y=0;y<=rows;y++){ctx.beginPath();ctx.moveTo(0,y*cell);ctx.lineTo(480,y*cell);ctx.stroke();}ctx.fillStyle='#ff73c8';ctx.shadowColor='#ff73c8';ctx.shadowBlur=16;ctx.beginPath();ctx.arc(food.x*cell+10,food.y*cell+10,7,0,Math.PI*2);ctx.fill();ctx.shadowBlur=12;body.forEach((p,i)=>{ctx.fillStyle=i?'#28a9c9':'#78f3ff';ctx.shadowColor=ctx.fillStyle;ctx.fillRect(p.x*cell+2,p.y*cell+2,16,16);});ctx.shadowBlur=0;if(paused){ctx.fillStyle='#d9f7ff';ctx.font='bold 18px system-ui';ctx.textAlign='center';ctx.fillText(ended?'FIM DE JOGO':'PRONTO PARA JOGAR',240,190);}}
+      function tick(){dir=next;const head={x:body[0].x+dir.x,y:body[0].y+dir.y};if(head.x<0||head.y<0||head.x>=cols||head.y>=rows||body.some(p=>p.x===head.x&&p.y===head.y)){clearInterval(timer);paused=true;ended=true;paint();notify('Snake: '+points+' pontos.');return;}body.unshift(head);if(head.x===food.x&&head.y===food.y){points+=10;$('#snake-score',stage).textContent=points+' pontos';award(10);food={x:Math.floor(Math.random()*cols),y:Math.floor(Math.random()*rows)};}else body.pop();paint();}
+      function setDir(x,y){if(x!==-dir.x||y!==-dir.y)next={x,y};}
+      function key(e){const k=e.key.toLowerCase();const map={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};if(map[k]){e.preventDefault();setDir(...map[k]);}if(k===' '){e.preventDefault();toggle();}}
+      function toggle(){if(ended){reset();}if(paused){paused=false;$('#snake-start',stage).textContent='Pausar';timer=setInterval(tick,125);}else{paused=true;clearInterval(timer);$('#snake-start',stage).textContent='Continuar';paint();}}
+      document.addEventListener('keydown',key);stage.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[b.dataset.dir];setDir(...d);});$('#snake-start',stage).onclick=toggle;reset();cleanup=()=>{clearInterval(timer);document.removeEventListener('keydown',key);};
+    }
+    root.querySelectorAll('[data-game]').forEach(b=>b.onclick=()=>select(b.dataset.game));select('memory');state.windows.get(id).cleanup=()=>cleanup();
+  }
+
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
   async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);if(Array.isArray(data.meta)){for(const m of await all('meta'))await del('meta',m.key);for(const m of data.meta)await put('meta',m);}notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
   document.addEventListener('DOMContentLoaded',boot);
