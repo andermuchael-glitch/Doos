@@ -6,7 +6,7 @@
   "display": "standalone",
   "background_color": "#101827",
   "theme_color": "#101827",
-  "description": "Desktop web leve e funcional",
+  "description": "Desktop web leve com apps locais, arquivos, planilhas CSV, PDF e ZIP",
   "icons": [
     {
       "src": "./icons/doos-192.svg",
