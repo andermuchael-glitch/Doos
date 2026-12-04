@@ -62,3 +62,21 @@ Native OS integration, richer document formats, spreadsheet editor, PDF viewer, 
 - **Interface:** tema futurista com superfícies translúcidas, detalhes neon ciano/violeta, grade de fundo e janelas com efeito de vidro.
 
 **Privacidade:** os aplicativos não enviam arquivos, fotos, músicas, contatos ou credenciais para servidores. O cofre armazena somente conteúdo criptografado no IndexedDB. O backup JSON pode conter o cofre criptografado e outros dados locais; mantenha esse arquivo protegido.
+
+
+## Doos AI — assistente híbrido
+
+O Doos AI combina um agente local no navegador com respostas de IA online por uma API serverless protegida.
+
+- **Modo local:** abre aplicativos, consulta tarefas, localiza arquivos e calcula expressões simples. Funciona sem internet.
+- **Modo online:** encaminha a conversa para o Vercel AI Gateway a partir de uma função serverless; a chave/token de acesso ao provedor não fica no navegador.
+- **Fallback:** se a rede ou o serviço online falhar, o assistente tenta responder usando os recursos locais.
+- **Privacidade:** o histórico da conversa é armazenado no IndexedDB deste navegador. O contexto enviado ao serviço online é limitado à conversa recente e à lista de aplicativos; arquivos, contatos, senhas e documentos não são enviados automaticamente.
+- **Voz:** usa a API de reconhecimento de fala do navegador quando disponível.
+- **Limites atuais:** o agente local executa apenas ações explícitas e limitadas dentro do Doos. Não controla o sistema operacional, não executa comandos arbitrários e não altera/exclui arquivos por conta própria.
+
+### Backend
+
+O backend fica no projeto Vercel `doos-ai-api`, no arquivo `api/chat.js`. O projeto usa OIDC do Vercel para autenticar no AI Gateway, sem colocar segredos no código do navegador. A API aceita apenas chamadas do domínio GitHub Pages do Doos.
+
+Endpoint de produção: `https://doos-ai-api.vercel.app/api/chat`.
