@@ -37,13 +37,13 @@ export default async function handler(req, res) {
     }
     const localContext = typeof body.context === "string" ? body.context.slice(0, 2500) : "";
     const result = await generateText({
-      model: "openai/gpt-5.4",
+      model: "nvidia/nemotron-3.5-lightning-free",
       system: SYSTEM + (localContext ? "\n\nContexto local informado pelo Doos (não presumir outros acessos):\n" + localContext : ""),
       messages: safeMessages,
       maxOutputTokens: 700,
       temperature: 0.5,
     });
-    res.status(200).json({ text: result.text, model: "openai/gpt-5.4" });
+    res.status(200).json({ text: result.text, model: "nvidia/nemotron-3.5-lightning-free" });
   } catch (error) {
     const detail = String(error?.message || "");
     console.error("Doos AI request failed:", detail || error);
