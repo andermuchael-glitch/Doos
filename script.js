@@ -121,9 +121,20 @@
     async function draw(){const list=await all('tasks');$('#task-summary',root).textContent=list.filter(t=>!t.done).length+' pendente(s) • '+list.filter(t=>t.done).length+' concluída(s)';const ul=$('#tasks-list',root);ul.replaceChildren();list.sort((a,b)=>b.created-a.created).forEach(t=>{const li=document.createElement('li');li.innerHTML='<label><input type="checkbox" '+(t.done?'checked':'')+'> <span>'+escapeHTML(t.text)+'</span></label><button aria-label="Excluir">Excluir</button>';li.querySelector('input').onchange=async e=>{await put('tasks',{...t,done:e.target.checked});draw();};li.querySelector('button').onclick=async()=>{await del('tasks',t.id);draw();};ul.append(li);});}
     $('#task-form',root).onsubmit=async e=>{e.preventDefault();const input=$('#task-input',root);await put('tasks',{id:uid(),text:input.value.trim(),done:false,created:Date.now()});input.value='';draw();};await draw();
   }
+
+  function evaluateMath(source){
+    const tokens=source.match(/(?:\d+\.?\d*|\.\d+)|[()+*/-]/g)||[];
+    if(tokens.join('')!==source.replace(/\s/g,''))throw Error('Expressão inválida');
+    let p=0;
+    function factor(){const t=tokens[p++];if(t==='('){const v=expr();if(tokens[p++]!==')')throw Error('Parêntese inválido');return v;}if(t==='-')return -factor();if(t==='+')return factor();const n=Number(t);if(!Number.isFinite(n))throw Error('Número inválido');return n;}
+    function term(){let v=factor();while(tokens[p]==='*'||tokens[p]==='/'){const op=tokens[p++],n=factor();v=op==='*'?v*n:v/n;}return v;}
+    function expr(){let v=term();while(tokens[p]==='+'||tokens[p]==='-'){const op=tokens[p++],n=term();v=op==='+'?v+n:v-n;}return v;}
+    const result=expr();if(p!==tokens.length||!Number.isFinite(result))throw Error('Resultado inválido');return result;
+  }
+
   function calculator(root){
     root.innerHTML='<input class="calc-screen" id="calc-screen" value="0" readonly aria-label="Resultado"><div class="calc-grid">'+['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','C','+','⌫','(',')','='].map(x=>'<button data-key="'+x+'">'+x+'</button>').join('')+'</div><p class="muted">Cálculo local • sem execução de código</p>';
-    let expr='';const screen=$('#calc-screen',root);root.addEventListener('click',e=>{const b=e.target.closest('[data-key]');if(!b)return;const k=b.dataset.key;if(k==='C')expr='';else if(k==='⌫')expr=expr.slice(0,-1);else if(k==='='){try{const normalized=expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');if(!/^[0-9+*/().\\s-]+$/.test(normalized)||!normalized.trim())throw Error();const result=Function('"use strict";return ('+normalized+')')();if(!Number.isFinite(result))throw Error();expr=String(Number(result.toFixed(10)));}catch{expr='Erro';}}else expr+=k;screen.value=expr||'0';});
+    let expr='';const screen=$('#calc-screen',root);root.addEventListener('click',e=>{const b=e.target.closest('[data-key]');if(!b)return;const k=b.dataset.key;if(k==='C')expr='';else if(k==='⌫')expr=expr.slice(0,-1);else if(k==='='){try{const normalized=expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');if(!normalized.trim())throw Error();const result=evaluateMath(normalized);expr=String(Number(result.toFixed(10)));}catch{expr='Erro';}}else expr+=k;screen.value=expr||'0';});
   }
   function terminal(root){
     root.innerHTML='<div class="terminal-output" id="term-out">Doos OS 2.0 — Terminal interno\\nDigite help para ver os comandos.\\n</div><form id="term-form" class="terminal-form"><span>doos $</span><input id="term-input" autocomplete="off" spellcheck="false"></form>';
