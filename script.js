@@ -1,14 +1,17 @@
-// GrokOS - Sistema Operacional Web Completo
+// GrokOS - Sistema Operacional Web Completo v1.1
 let windows = {};
 let windowCounter = 0;
 let zIndex = 100;
-let currentUser = "Usuário";
+let currentUser = localStorage.getItem('grokos_user') || "Usuário";
 
 // Boot sequence
 window.addEventListener('load', () => {
     setTimeout(() => {
         document.getElementById('boot-screen').classList.add('hidden');
         document.getElementById('login-screen').classList.remove('hidden');
+        // Restore username
+        const savedUser = localStorage.getItem('grokos_user');
+        if (savedUser) document.getElementById('username').value = savedUser;
     }, 3500);
 });
 
@@ -21,6 +24,7 @@ document.getElementById('password').addEventListener('keypress', (e) => {
 function login() {
     const username = document.getElementById('username').value.trim() || "Usuário";
     currentUser = username;
+    localStorage.setItem('grokos_user', username);
     document.getElementById('login-screen').classList.add('hidden');
     document.getElementById('desktop').classList.remove('hidden');
     updateClock();
@@ -79,7 +83,6 @@ function openApp(appName) {
     windows[id] = { el: windowEl, app: appName, minimized: false };
     addToTaskbar(id, appName);
     focusWindow(id);
-    // Load content AFTER the window is in the DOM
     loadAppContent(id, appName);
 }
 
@@ -87,6 +90,7 @@ function createWindow(id, appName) {
     const titles = {
         explorer: '📁 Arquivos',
         notepad: '📝 Bloco de Notas',
+        todo: '✅ Tarefas',
         calculator: '🧮 Calculadora',
         terminal: '💻 Terminal',
         browser: '🌐 Navegador',
@@ -116,10 +120,8 @@ function createWindow(id, appName) {
         <div class="window-content" id="content-${id}"></div>
     `;
 
-    // Make draggable
     makeDraggable(win);
 
-    // Controls
     win.querySelectorAll('.window-control').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -130,7 +132,6 @@ function createWindow(id, appName) {
         });
     });
 
-    // Focus on click
     win.addEventListener('mousedown', () => focusWindow(id));
 
     return win;
@@ -202,6 +203,7 @@ function addToTaskbar(id, appName) {
     const titles = {
         explorer: 'Arquivos',
         notepad: 'Notas',
+        todo: 'Tarefas',
         calculator: 'Calc',
         terminal: 'Terminal',
         browser: 'Web',
@@ -212,6 +214,7 @@ function addToTaskbar(id, appName) {
     const icons = {
         explorer: '📁',
         notepad: '📝',
+        todo: '✅',
         calculator: '🧮',
         terminal: '💻',
         browser: '🌐',
@@ -253,10 +256,26 @@ function loadAppContent(id, appName) {
                     <li class="file-item">📁 Vídeos</li>
                     <li class="file-item">📄 leia-me.txt</li>
                 </ul>
+                <p style="margin-top:15px; font-size:0.85rem; opacity:0.7;">Sistema de arquivos virtual (dados salvos no navegador).</p>
             `;
             break;
         case 'notepad':
-            content.innerHTML = `<textarea class="notepad-textarea" placeholder="Comece a escrever...">Bem-vindo ao Bloco de Notas do GrokOS!\n\nEste é um sistema operacional web completo.</textarea>`;
+            const savedNote = localStorage.getItem('grokos_notepad') || 'Bem-vindo ao Bloco de Notas do GrokOS!\n\nEste é um sistema operacional web completo.\n\nSeu texto é salvo automaticamente.';
+            content.innerHTML = `<textarea class="notepad-textarea" id="notepad-${id}" placeholder="Comece a escrever...">${savedNote}</textarea>`;
+            const textarea = document.getElementById(`notepad-${id}`);
+            textarea.addEventListener('input', () => {
+                localStorage.setItem('grokos_notepad', textarea.value);
+            });
+            break;
+        case 'todo':
+            content.innerHTML = `
+                <div style="display:flex; gap:10px; margin-bottom:15px;">
+                    <input type="text" id="todo-input-${id}" placeholder="Nova tarefa..." style="flex:1; padding:10px; border-radius:6px; border:none; background:rgba(255,255,255,0.1); color:white;">
+                    <button id="todo-add-${id}" style="padding:10px 20px; background:#00d4ff; border:none; border-radius:6px; color:white; cursor:pointer;">Adicionar</button>
+                </div>
+                <ul id="todo-list-${id}" class="file-list"></ul>
+            `;
+            initTodo(id);
             break;
         case 'calculator':
             content.innerHTML = `
@@ -271,7 +290,7 @@ function loadAppContent(id, appName) {
             break;
         case 'terminal':
             content.innerHTML = `
-                <div class="terminal-output" id="term-out-${id}">GrokOS Terminal v1.0\nDigite 'help' para ver comandos.\n\n</div>
+                <div class="terminal-output" id="term-out-${id}">GrokOS Terminal v1.1\nDigite 'help' para ver comandos.\n\n</div>
                 <input class="terminal-input" id="term-in-${id}" placeholder="$ ">
             `;
             initTerminal(id);
@@ -308,16 +327,23 @@ function loadAppContent(id, appName) {
                     <p>Logado como: <strong>${currentUser}</strong></p>
                 </div>
                 <div class="settings-section">
-                    <h3>Aparência</h3>
-                    <p>Tema: Escuro (padrão)</p>
+                    <h3>Armazenamento</h3>
+                    <p>Dados salvos localmente no navegador (localStorage).</p>
+                    <button id="clear-data-${id}" style="margin-top:10px; padding:8px 16px; background:#ff5f57; border:none; border-radius:6px; color:white; cursor:pointer;">Limpar todos os dados</button>
                 </div>
                 <div class="settings-section">
                     <h3>Sobre</h3>
-                    <p>GrokOS v1.0</p>
+                    <p>GrokOS v1.1</p>
                     <p>Sistema Operacional Web Completo</p>
                     <p>Desenvolvido com HTML, CSS e JavaScript</p>
                 </div>
             `;
+            document.getElementById(`clear-data-${id}`)?.addEventListener('click', () => {
+                if (confirm('Tem certeza que deseja limpar todos os dados salvos?')) {
+                    localStorage.clear();
+                    alert('Dados limpos. Recarregue a página.');
+                }
+            });
             break;
         case 'snake':
             content.innerHTML = `
@@ -328,6 +354,65 @@ function loadAppContent(id, appName) {
             initSnake(id);
             break;
     }
+}
+
+// Todo App
+function initTodo(id) {
+    const listEl = document.getElementById(`todo-list-${id}`);
+    const input = document.getElementById(`todo-input-${id}`);
+    const addBtn = document.getElementById(`todo-add-${id}`);
+
+    function loadTodos() {
+        const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
+        listEl.innerHTML = '';
+        todos.forEach((todo, index) => {
+            const li = document.createElement('li');
+            li.className = 'file-item';
+            li.innerHTML = `
+                <span style="flex:1; ${todo.done ? 'text-decoration:line-through; opacity:0.6;' : ''}">${todo.text}</span>
+                <button data-index="${index}" class="todo-toggle" style="margin-left:10px; padding:4px 8px; background:#28c840; border:none; border-radius:4px; color:white; cursor:pointer;">${todo.done ? '↩' : '✓'}</button>
+                <button data-index="${index}" class="todo-delete" style="margin-left:5px; padding:4px 8px; background:#ff5f57; border:none; border-radius:4px; color:white; cursor:pointer;">✕</button>
+            `;
+            listEl.appendChild(li);
+        });
+
+        listEl.querySelectorAll('.todo-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
+                const idx = parseInt(btn.dataset.index);
+                todos[idx].done = !todos[idx].done;
+                localStorage.setItem('grokos_todos', JSON.stringify(todos));
+                loadTodos();
+            });
+        });
+
+        listEl.querySelectorAll('.todo-delete').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
+                const idx = parseInt(btn.dataset.index);
+                todos.splice(idx, 1);
+                localStorage.setItem('grokos_todos', JSON.stringify(todos));
+                loadTodos();
+            });
+        });
+    }
+
+    function addTodo() {
+        const text = input.value.trim();
+        if (!text) return;
+        const todos = JSON.parse(localStorage.getItem('grokos_todos') || '[]');
+        todos.push({ text, done: false });
+        localStorage.setItem('grokos_todos', JSON.stringify(todos));
+        input.value = '';
+        loadTodos();
+    }
+
+    addBtn.addEventListener('click', addTodo);
+    input.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') addTodo();
+    });
+
+    loadTodos();
 }
 
 // Calculator
@@ -346,7 +431,11 @@ function initCalculator(id) {
                 operator = '';
             } else if (val === '=') {
                 if (operator && prev) {
-                    current = String(eval(`${prev} ${operator} ${current}`));
+                    try {
+                        current = String(eval(`${prev} ${operator} ${current}`));
+                    } catch {
+                        current = 'Erro';
+                    }
                     operator = '';
                     prev = '';
                 }
@@ -371,7 +460,7 @@ function initTerminal(id) {
         clear: () => { output.textContent = ''; return ''; },
         date: () => new Date().toLocaleString('pt-BR'),
         whoami: () => currentUser,
-        uname: () => 'GrokOS 1.0 (WebOS)',
+        uname: () => 'GrokOS 1.1 (WebOS)',
         ls: () => 'documentos/  imagens/  downloads/  leia-me.txt'
     };
 
@@ -442,11 +531,9 @@ function initSnake(id) {
         ctx.fillStyle = '#111';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         
-        // Food
         ctx.fillStyle = '#ff4444';
         ctx.fillRect(food.x * 20, food.y * 20, 18, 18);
         
-        // Snake
         ctx.fillStyle = '#00d4ff';
         snake.forEach(segment => {
             ctx.fillRect(segment.x * 20, segment.y * 20, 18, 18);
@@ -457,13 +544,11 @@ function initSnake(id) {
         if (dx === 0 && dy === 0) return;
         const head = {x: snake[0].x + dx, y: snake[0].y + dy};
         
-        // Wall collision
         if (head.x < 0 || head.x >= 20 || head.y < 0 || head.y >= 15) {
             gameOver();
             return;
         }
         
-        // Self collision
         if (snake.some(s => s.x === head.x && s.y === head.y)) {
             gameOver();
             return;
@@ -471,7 +556,6 @@ function initSnake(id) {
         
         snake.unshift(head);
         
-        // Eat food
         if (head.x === food.x && head.y === food.y) {
             score += 10;
             scoreEl.textContent = score;
