@@ -44,3 +44,10 @@ Native OS integration, richer document formats, spreadsheet editor, PDF viewer, 
 - ZIP files use the ZIP "stored" method (no compression); extraction is not yet included.
 - Hardware diagnostics report only information the browser exposes; no temperature, disk health, GPU benchmark or physical sensor tests.
 - Binary file blobs are not fully serialized by the current JSON backup format. Export those files separately before moving devices.
+
+
+## Doos OS 2.2
+
+- **Calendário:** visualização mensal e cadastro de compromissos com data e horário, armazenados localmente no navegador.
+- **Contatos:** cadastro, busca, edição e exclusão de contatos, com atalho para abrir conversa no WhatsApp.
+- **Privacidade:** calendário e contatos ficam no IndexedDB do navegador; não são enviados para servidores.
