@@ -259,15 +259,46 @@
     await draw();
   }
   function musicApp(root,id){
-    let tracks=[],current=-1,urls=[];root.innerHTML='<div class="music-stage"><div class="music-disc">♫</div><h2 id="music-title">Sua biblioteca</h2><p id="music-subtitle" class="muted">Adicione músicas do dispositivo</p><audio id="music-audio" controls preload="metadata"></audio><div class="music-controls"><button id="music-prev">⏮</button><button id="music-play" class="primary">▶ Reproduzir</button><button id="music-next">⏭</button></div><label class="button">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*" multiple hidden></label></div><div class="music-list" id="music-list"></div><p class="muted">Reprodução local. As músicas não são enviadas nem copiadas para a nuvem.</p>';
-    const audio=$('#music-audio',root),list=$('#music-list',root);
+    let tracks=[],current=-1,urls=[],shuffle=false,repeat=false;
+    root.innerHTML='<div class="music-player"><div class="music-topline"><div><span class="music-kicker">DOOS SOUND</span><h2>Seu espaço musical</h2><p>Uma experiência de áudio local</p></div><label class="music-add">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*" multiple hidden></label></div><section class="music-hero"><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="music-now"><span class="music-kicker">TOCANDO AGORA</span><h3 id="music-title">Nenhuma faixa selecionada</h3><p id="music-subtitle">Adicione músicas do seu dispositivo para começar</p><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">BIBLIOTECA</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><button id="music-clear" class="music-clear">Limpar lista</button></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Sua biblioteca está vazia</strong><span>Adicione arquivos MP3, WAV, OGG ou outros formatos de áudio.</span></div></div></section><p class="music-privacy">🔒 Reprodução local • Seus arquivos de áudio não são enviados para a nuvem.</p><audio id="music-audio" preload="metadata"></audio></div>';
+    const audio=$('#music-audio',root),list=$('#music-list',root),seek=$('#music-seek',root);
+    const fmt=value=>{if(!Number.isFinite(value))return '0:00';const n=Math.max(0,Math.floor(value));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
     function cleanup(){audio.pause();urls.forEach(URL.revokeObjectURL);urls=[];}
     state.windows.get(id).cleanup=cleanup;
-    function play(index){if(!tracks.length)return;current=(index+tracks.length)%tracks.length;audio.src=tracks[current].url;$('#music-title',root).textContent=tracks[current].name;$('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length;audio.play().catch(()=>notify('Toque em reproduzir para iniciar o áudio.'));draw();}
-    function draw(){list.replaceChildren();tracks.forEach((t,i)=>{const b=document.createElement('button');b.className='music-track'+(i===current?' active':'');b.textContent=(i===current?'♫  ':'')+t.name;b.onclick=()=>play(i);list.append(b);});}
-    $('#music-files',root).onchange=e=>{for(const file of e.target.files){if(!file.type.startsWith('audio/'))continue;tracks.push({name:file.name,url:URL.createObjectURL(file)});}if(current<0&&tracks.length)play(0);else draw();};
-    $('#music-play',root).onclick=()=>{if(!tracks.length)return notify('Adicione músicas primeiro.');if(audio.paused)audio.play();else audio.pause();};
-    $('#music-prev',root).onclick=()=>play(current-1);$('#music-next',root).onclick=()=>play(current+1);audio.onended=()=>play(current+1);audio.onplay=()=>$('#music-play',root).textContent='Ⅱ Pausar';audio.onpause=()=>$('#music-play',root).textContent='▶ Reproduzir';
+    function draw(){
+      list.replaceChildren();
+      $('#music-count',root).textContent=tracks.length+' '+(tracks.length===1?'música':'músicas');
+      if(!tracks.length){const empty=document.createElement('div');empty.className='music-empty';empty.innerHTML='♫<strong>Sua biblioteca está vazia</strong><span>Adicione arquivos de áudio para começar.</span>';list.append(empty);return;}
+      tracks.forEach((t,i)=>{const b=document.createElement('button');b.className='music-track'+(i===current?' active':'');const num=document.createElement('span');num.className='music-track-num';num.textContent=i===current&& !audio.paused?'♫':String(i+1).padStart(2,'0');const name=document.createElement('strong');name.textContent=t.name;const tag=document.createElement('small');tag.textContent=i===current?'TOCANDO':'ÁUDIO LOCAL';b.append(num,name,tag);b.onclick=()=>play(i);list.append(b);});
+    }
+    function play(index){
+      if(!tracks.length)return notify('Adicione músicas primeiro.');
+      current=(index+tracks.length)%tracks.length;audio.src=tracks[current].url;audio.load();
+      $('#music-title',root).textContent=tracks[current].name.replace(/\\.[^.]+$/,'');
+      $('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • Biblioteca local';
+      $('#music-art',root).classList.add('playing');audio.play().catch(()=>notify('O navegador bloqueou a reprodução. Toque em reproduzir.'));
+      draw();
+    }
+    $('#music-files',root).onchange=e=>{
+      for(const file of e.target.files){if(!file.type.startsWith('audio/'))continue;const url=URL.createObjectURL(file);urls.push(url);tracks.push({name:file.name,url});}
+      if(current<0&&tracks.length)play(0);else draw();e.target.value='';
+    };
+    $('#music-play',root).onclick=()=>{if(!tracks.length)return notify('Adicione músicas primeiro.');if(audio.paused){if(current<0)play(0);else audio.play().catch(()=>notify('Não foi possível iniciar a reprodução.'));}else audio.pause();};
+    $('#music-prev',root).onclick=()=>{if(audio.currentTime>3)audio.currentTime=0;else play(current-1);};
+    $('#music-next',root).onclick=()=>nextTrack();
+    $('#music-shuffle',root).onclick=()=>{shuffle=!shuffle;$('#music-shuffle',root).classList.toggle('enabled',shuffle);};
+    $('#music-repeat',root).onclick=()=>{repeat=!repeat;$('#music-repeat',root).classList.toggle('enabled',repeat);};
+    $('#music-clear',root).onclick=()=>{if(!tracks.length)return;if(!confirm('Limpar a lista de reprodução?'))return;audio.pause();audio.removeAttribute('src');tracks=[];current=-1;draw();$('#music-title',root).textContent='Nenhuma faixa selecionada';$('#music-subtitle',root).textContent='Adicione músicas do seu dispositivo';$('#music-art',root).classList.remove('playing');seek.value=0;};
+    function nextTrack(){if(!tracks.length)return;if(shuffle&&tracks.length>1){let n=current;while(n===current)n=Math.floor(Math.random()*tracks.length);play(n);}else if(current<tracks.length-1)play(current+1);else if(repeat)play(0);else{audio.pause();audio.currentTime=0;}}
+    audio.onended=()=>{if(repeat)audio.currentTime=0;else nextTrack();};
+    audio.onplay=()=>{$('#music-play',root).textContent='Ⅱ';$('#music-art',root).classList.add('playing');draw();};
+    audio.onpause=()=>{$('#music-play',root).textContent='▶';$('#music-art',root).classList.remove('playing');draw();};
+    audio.ontimeupdate=()=>{if(!audio.duration)return;seek.value=String(Math.round(audio.currentTime/audio.duration*1000));$('#music-current-time',root).textContent=fmt(audio.currentTime);$('#music-duration',root).textContent=fmt(audio.duration);};
+    audio.onloadedmetadata=()=>{$('#music-duration',root).textContent=fmt(audio.duration);};
+    seek.oninput=()=>{if(audio.duration)audio.currentTime=(Number(seek.value)/1000)*audio.duration;};
+    $('#music-volume',root).oninput=e=>{audio.volume=Number(e.target.value);};
+    audio.volume=.85;
+    draw();
   }
   async function notificationsApp(root){
     let items=await readMeta('notification-items',[]);
