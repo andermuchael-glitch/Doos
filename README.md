@@ -26,3 +26,21 @@ The app avoids frameworks, external fonts and third-party runtime dependencies; 
 
 ## Roadmap
 Native OS integration, richer document formats, spreadsheet editor, PDF viewer, file-system access permission flow, robust file conflict handling, automated tests and signed releases are future work.
+
+## Additional apps in 2.1
+- Process manager for Doos app windows (not OS processes).
+- Session download history for downloads initiated by the Doos apps.
+- Basic CSV spreadsheet editor with cell editing, import and export.
+- Local PDF viewer using the browser's built-in PDF support.
+- ZIP creator (uncompressed ZIP entries) for files stored in the Doos file manager.
+- Browser diagnostics using exposed Web APIs only.
+- App center listing the included apps.
+
+## Known limitations
+- The process manager cannot inspect or terminate other browser tabs or operating-system processes.
+- Download history is session-only; the browser owns the actual downloads folder.
+- Spreadsheet support is intentionally CSV-only, not XLSX formulas/macros.
+- PDF rendering depends on the browser's built-in PDF viewer.
+- ZIP files use the ZIP "stored" method (no compression); extraction is not yet included.
+- Hardware diagnostics report only information the browser exposes; no temperature, disk health, GPU benchmark or physical sensor tests.
+- Binary file blobs are not fully serialized by the current JSON backup format. Export those files separately before moving devices.
