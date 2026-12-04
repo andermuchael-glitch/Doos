@@ -18,6 +18,7 @@
     gallery:{title:'Galeria',icon:'🖼️',w:820,h:600},
     music:{title:'Música',icon:'🎧',w:620,h:500},
     notifications:{title:'Notificações',icon:'🔔',w:560,h:500},
+    doosai:{title:'Doos AI',icon:'✦',w:760,h:620},
 
     processes:{title:'Processos',icon:'📊',w:620,h:460},
     downloads:{title:'Downloads',icon:'⬇️',w:620,h:440},
@@ -110,6 +111,7 @@
     if(name==='gallery')return galleryApp(root,id);
     if(name==='music')return musicApp(root,id);
     if(name==='notifications')return notificationsApp(root);
+    if(name==='doosai')return doosAI(root,id);
   }
   async function explorer(root){
     let parent='root';root.innerHTML='<div class="toolbar"><button id="up">↑ Voltar</button><button id="new-folder">＋ Pasta</button><button id="new-file">＋ Texto</button><label class="button">Importar<input id="file-import" type="file" hidden multiple></label><button id="export-backup">Backup</button></div><div class="breadcrumb" id="crumb">Este computador</div><div class="file-grid" id="file-grid"></div>';
@@ -217,7 +219,7 @@
     $('#contact-form',root).onsubmit=async e=>{e.preventDefault();contacts.push({id:uid(),name:$('#contact-name',root).value.trim(),phone:$('#contact-phone',root).value.trim(),email:$('#contact-email',root).value.trim()});await save();e.target.reset();draw();notify('Contato salvo.');notifyCenter('Contato adicionado','Um novo contato foi salvo no Doos.');};
     $('#contact-search',root).oninput=draw;draw();
   }
-  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
+  function appStore(root){const catalog=[['processes','📊','Gerenciador de processos','Ver janelas abertas e finalizar aplicativos'],['downloads','⬇️','Gerenciador de downloads','Histórico de downloads iniciados nesta sessão'],['spreadsheet','📈','Planilhas CSV','Editar células e exportar CSV'],['pdf','📕','Leitor PDF','Abrir PDF local no visualizador do navegador'],['zip','🗜️','Compactador ZIP','Criar arquivos ZIP sem enviar dados à nuvem'],['diagnostics','🩺','Diagnóstico','Consultar recursos informados pelo navegador'],['calendar','📅','Calendário','Organizar compromissos e lembretes locais'],['contacts','👥','Contatos','Guardar contatos e abrir conversas no WhatsApp'],['vault','🔐','Cofre seguro','Guardar senhas com criptografia local AES-GCM'],['gallery','🖼️','Galeria','Visualizar imagens locais'],['music','🎧','Música','Reproduzir arquivos de áudio do dispositivo'],['notifications','🔔','Notificações','Consultar alertas e histórico do Doos'],['doosai','✦','Doos AI','Assistente híbrido online e offline']];root.innerHTML='<h2>Central de aplicativos</h2><p class="muted">Aplicativos incluídos nesta versão do Doos. Selecione Abrir para iniciar.</p><div class="app-catalog">'+catalog.map(([id,icon,title,desc])=>'<article><span>'+icon+'</span><div><strong>'+title+'</strong><p>'+desc+'</p></div><button data-launch="'+id+'">Abrir</button></article>').join('')+'</div>';root.addEventListener('click',e=>{const b=e.target.closest('[data-launch]');if(b)openApp(b.dataset.launch);});}
 
 
   async function notifyCenter(title,message){
@@ -271,6 +273,55 @@
     root.innerHTML='<div class="toolbar"><button id="notif-read">Marcar todas como lidas</button><button id="notif-clear" class="danger">Limpar histórico</button></div><div id="notif-list" class="notification-list"></div><p class="muted">Notificações do próprio Doos, armazenadas neste dispositivo.</p>';
     function draw(){const list=$('#notif-list',root);list.replaceChildren();if(!items.length){list.textContent='Você está em dia. Nenhuma notificação.';return;}items.forEach(n=>{const card=document.createElement('article');card.className='notification-card'+(n.read?' read':'');const title=document.createElement('strong');title.textContent=n.title;const msg=document.createElement('p');msg.textContent=n.message;const time=document.createElement('small');time.textContent=new Date(n.time).toLocaleString('pt-BR');const mark=document.createElement('button');mark.textContent=n.read?'Lida':'Marcar lida';mark.onclick=async()=>{n.read=true;await writeMeta('notification-items',items);draw();};card.append(title,msg,time,mark);list.append(card);});}
     $('#notif-read',root).onclick=async()=>{items.forEach(n=>n.read=true);await writeMeta('notification-items',items);draw();};$('#notif-clear',root).onclick=async()=>{if(confirm('Limpar todas as notificações?')){items=[];await writeMeta('notification-items',items);draw();}};draw();
+  }
+
+  async function doosAI(root,id){
+    const endpointKey='doos_ai_endpoint';
+    const defaultEndpoint='https://doos-ai-api.vercel.app/api/chat';
+    let endpoint=localStorage.getItem(endpointKey)||defaultEndpoint;
+    let history=await readMeta('doos-ai-history',[]);
+    let busy=false;
+    root.innerHTML='<div class="ai-shell"><header class="ai-head"><div class="ai-orb">✦</div><div class="ai-heading"><strong>DOOS AI</strong><small>Assistente pessoal do sistema</small></div><span class="ai-mode" id="ai-mode">● Modo local</span><button id="ai-settings" title="Configurar conexão">⚙</button></header><div class="ai-capabilities"><span>✦ Híbrido</span><span>⌁ Ações locais</span><span>◉ Privacidade</span></div><section id="ai-messages" class="ai-messages" aria-live="polite"></section><div class="ai-suggestions"><button data-prompt="O que você consegue fazer no Doos?">O que você faz?</button><button data-prompt="Liste minhas tarefas pendentes.">Minhas tarefas</button><button data-prompt="Me ajude a organizar meu dia.">Organizar meu dia</button><button data-prompt="Explique como funciona o modo híbrido.">Modo híbrido</button></div><form id="ai-form" class="ai-compose"><button type="button" id="ai-mic" title="Falar">🎙</button><textarea id="ai-input" rows="1" maxlength="4000" placeholder="Converse com o Doos AI…" required></textarea><button class="primary" id="ai-send">➤</button></form><p class="ai-foot">Modo local funciona sem internet. Modo online envia sua mensagem ao serviço seguro Doos AI.</p></div>';
+    const messages=$('#ai-messages',root);
+    function addMessage(role,content,save=true){const item=document.createElement('article');item.className='ai-message '+role;const label=document.createElement('small');label.textContent=role==='user'?'VOCÊ':'DOOS AI';const text=document.createElement('p');text.textContent=content;item.append(label,text);messages.append(item);messages.scrollTop=messages.scrollHeight;if(save){history.push({role,content});history=history.slice(-24);writeMeta('doos-ai-history',history).catch(()=>{});}}
+    function paintHistory(){messages.replaceChildren();if(!history.length){addMessage('assistant','Olá! Sou o Doos AI. Posso conversar, ajudar com tarefas e abrir aplicativos. Se a internet cair, continuo funcionando no modo local.',false);return;}history.forEach(m=>addMessage(m.role,m.content,false));}
+    function setMode(text){$('#ai-mode',root).textContent=text;}
+    async function localAgent(text){
+      const q=text.toLowerCase().trim();
+      const appMap=[['calculadora','calculator'],['arquivos','explorer'],['explorador','explorer'],['notas','notepad'],['bloco de notas','notepad'],['tarefas','tasks'],['calendário','calendar'],['agenda','calendar'],['contatos','contacts'],['galeria','gallery'],['música','music'],['cofre','vault'],['planilha','spreadsheet'],['pdf','pdf'],['terminal','terminal'],['notificações','notifications'],['diagnóstico','diagnostics']];
+      const openMatch=q.match(/(?:abrir|abra|iniciar|inicie|mostrar|mostre)\s+(?:o\s+|a\s+)?(.+)/);
+      if(openMatch){const found=appMap.find(([label])=>openMatch[1].includes(label));if(found){openApp(found[1]);return 'Abrindo '+found[0]+'.';}}
+      if(q.includes('listar')&&q.includes('tarefa')||q.includes('minhas tarefas')){const list=(await all('tasks')).filter(t=>!t.done);return list.length?'Você tem '+list.length+' tarefa(s) pendente(s):\n'+list.slice(0,12).map((t,i)=>(i+1)+'. '+t.text).join('\n'):'Você não tem tarefas pendentes.';}
+      if(q.includes('quantas')&&q.includes('arquivo')||q.includes('buscar arquivo')||q.includes('procurar arquivo')){const list=(await all('files')).filter(x=>x.type==='file');const term=q.replace(/.*(?:chamado|nome|arquivo)\s+/,'').replace(/[?!.]/g,'').trim();const matches=list.filter(x=>!term||x.name.toLowerCase().includes(term));return matches.length?'Encontrei '+matches.length+' arquivo(s): '+matches.slice(0,10).map(x=>x.name).join(', '):'Não encontrei arquivos com esse nome.';}
+      if(q.startsWith('calcular ')){try{return 'Resultado: '+evaluateMath(text.slice(9));}catch{return 'Não consegui interpretar essa conta. Exemplo: calcular 25 * 4 + 10';}}
+      if(q.includes('o que você consegue')||q.includes('o que voce consegue')||q.includes('o que você faz'))return 'No modo local posso abrir aplicativos, consultar suas tarefas e localizar arquivos. No modo online posso responder perguntas, explicar assuntos, resumir textos e ajudar a planejar. Ainda não executo ações destrutivas nem controlo o computador fora do Doos.';
+      if(q.includes('modo híbrido')||q.includes('modo hibrido'))return 'O modo híbrido combina dois caminhos: comandos locais, que funcionam mesmo sem internet e mantêm seus dados no navegador, e conversas online com um modelo de IA através de uma API protegida. Se a conexão falhar, tento responder localmente.';
+      if(q.includes('organizar meu dia')){const tasks=(await all('tasks')).filter(t=>!t.done);const events=await readMeta('calendar-events',[]);const today=new Date().toISOString().slice(0,10);const todays=events.filter(e=>e.date===today);return 'Resumo local de hoje:\n• '+tasks.length+' tarefa(s) pendente(s)\n• '+todays.length+' compromisso(s) no calendário'+(todays.length?'\n'+todays.map(e=>(e.time?e.time+' — ':'')+e.title).join('\n'):'')+'\n\nPosso ajudar a montar uma ordem de prioridades.';}
+      return 'Estou no modo local, sem acesso ao modelo online neste momento. Posso abrir aplicativos, consultar tarefas, localizar arquivos e fazer cálculos. Para perguntas mais amplas, conecte a internet e configure o serviço online.';
+    }
+    async function onlineAgent(){
+      const recent=history.slice(-12);
+      const context='Sistema: Doos OS. Aplicativos disponíveis: '+Object.keys(apps).join(', ')+'. Perfil: '+(state.user||'Usuário')+'. Não incluir dados privados automaticamente.';
+      const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:recent,context})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw Error(data.error||'Serviço online indisponível.');
+      if(typeof data.text!=='string'||!data.text.trim())throw Error('A IA não retornou uma resposta.');
+      return data.text;
+    }
+    async function send(text){
+      if(busy||!text.trim())return;busy=true;$('#ai-send',root).disabled=true;$('#ai-input',root).value='';addMessage('user',text);
+      const status=document.createElement('div');status.className='ai-thinking';status.textContent='Doos AI está pensando…';messages.append(status);messages.scrollTop=messages.scrollHeight;
+      try{if(navigator.onLine){try{setMode('◉ IA online');const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}catch(error){setMode('● Modo local');status.textContent='Conexão online indisponível. Usando recursos locais…';}}
+        else{setMode('● Modo local');status.textContent='Sem internet. Usando recursos locais…';}
+        const answer=await localAgent(text);status.remove();addMessage('assistant',answer);
+      }catch(error){status.remove();addMessage('assistant','Não consegui concluir: '+error.message);}
+      finally{busy=false;$('#ai-send',root).disabled=false;$('#ai-input',root).focus();}
+    }
+    $('#ai-form',root).onsubmit=e=>{e.preventDefault();send($('#ai-input',root).value);};
+    root.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>send(b.dataset.prompt));
+    $('#ai-settings',root).onclick=()=>{const next=prompt('URL do serviço Doos AI (API Vercel):',endpoint);if(next===null)return;try{const u=new URL(next);if(u.protocol!=='https:')throw Error();endpoint=u.toString();localStorage.setItem(endpointKey,endpoint);notify('Endereço do serviço salvo neste navegador.');}catch{notify('Informe uma URL HTTPS válida.');}};
+    $('#ai-mic',root).onclick=()=>{const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){notify('Reconhecimento de voz não disponível neste navegador.');return;}const rec=new Speech();rec.lang='pt-BR';rec.onresult=e=>{$('#ai-input',root).value=e.results[0][0].transcript;};rec.onerror=()=>notify('Não foi possível reconhecer a voz.');rec.start();};
+    paintHistory();
   }
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
   async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);if(Array.isArray(data.meta)){for(const m of await all('meta'))await del('meta',m.key);for(const m of data.meta)await put('meta',m);}notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
