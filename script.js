@@ -58,10 +58,8 @@ document.getElementById('logout-btn').addEventListener('click', () => {
 document.querySelectorAll('.icon').forEach(icon => {
     icon.addEventListener('click', (e) => {
         e.stopPropagation();
-        // Select visual
         document.querySelectorAll('.icon').forEach(i => i.style.background = '');
         icon.style.background = 'rgba(255,255,255,0.15)';
-        // Open app
         openApp(icon.dataset.app);
     });
 });
@@ -81,6 +79,8 @@ function openApp(appName) {
     windows[id] = { el: windowEl, app: appName, minimized: false };
     addToTaskbar(id, appName);
     focusWindow(id);
+    // Load content AFTER the window is in the DOM
+    loadAppContent(id, appName);
 }
 
 function createWindow(id, appName) {
@@ -133,9 +133,6 @@ function createWindow(id, appName) {
     // Focus on click
     win.addEventListener('mousedown', () => focusWindow(id));
 
-    // Load app content
-    loadAppContent(id, appName);
-
     return win;
 }
 
@@ -171,7 +168,6 @@ function focusWindow(id) {
     const win = windows[id]?.el;
     if (!win) return;
     win.style.zIndex = ++zIndex;
-    // Update taskbar
     document.querySelectorAll('.taskbar-app').forEach(el => el.classList.remove('active'));
     const task = document.querySelector(`[data-window="${id}"]`);
     if (task) task.classList.add('active');
@@ -244,6 +240,7 @@ function addToTaskbar(id, appName) {
 
 function loadAppContent(id, appName) {
     const content = document.getElementById(`content-${id}`);
+    if (!content) return;
     switch (appName) {
         case 'explorer':
             content.innerHTML = `
