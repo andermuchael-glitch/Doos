@@ -4,9 +4,9 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#101827",
-  "theme_color": "#101827",
-  "description": "Desktop web leve com apps locais, arquivos, planilhas CSV, PDF e ZIP",
+  "background_color": "#070b18",
+  "theme_color": "#070b18",
+  "description": "Desktop web leve com apps locais, arquivos, planilhas CSV, PDF, ZIP, cofre criptografado, galeria e música",
   "icons": [
     {
       "src": "./icons/doos-192.svg",
