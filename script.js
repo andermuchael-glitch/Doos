@@ -371,9 +371,9 @@
         if(isLocalCommand(text)){setMode('⌁ HÍBRIDO • ação local');const answer=await localAgent(text);status.remove();addMessage('assistant',answer);return;}
         if(navigator.onLine){
           try{setMode('◉ HÍBRIDO • IA online');status.textContent='Consultando a IA online…';const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}
-          catch(error){setMode('⚠ HÍBRIDO • contingência local');status.textContent='A conexão com a IA online falhou ('+error.message+'). Tentando recursos locais…';}
-        }else{setMode('● HÍBRIDO • offline');status.textContent='Sem internet. Tentando responder com recursos locais…';}
-        const answer=await localAgent(text);status.remove();addMessage('assistant',answer);
+          catch(error){setMode('⚠ HÍBRIDO • contingência local');status.remove();addMessage('assistant','Não consegui acessar a IA online: '+error.message+'\n\nVou tentar ajudar com os recursos locais.');}
+        }else{setMode('● HÍBRIDO • offline');status.remove();addMessage('assistant','Você está sem conexão com a internet. Vou tentar ajudar com os recursos locais.');}
+        const answer=await localAgent(text);if(status.isConnected)status.remove();addMessage('assistant',answer);
       }catch(error){status.remove();setMode('⚠ HÍBRIDO • erro');addMessage('assistant','Não consegui concluir: '+error.message);}
       finally{busy=false;$('#ai-send',root).disabled=false;$('#ai-input',root).focus();}
     }
