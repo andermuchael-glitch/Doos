@@ -131,7 +131,7 @@
   async function tasks(root){
     root.innerHTML='<form class="toolbar" id="task-form"><input id="task-input" placeholder="Nova tarefa…" required><button>Adicionar</button></form><div class="task-summary" id="task-summary"></div><ul class="task-list" id="tasks-list"></ul>';
     async function draw(){const list=await all('tasks');$('#task-summary',root).textContent=list.filter(t=>!t.done).length+' pendente(s) • '+list.filter(t=>t.done).length+' concluída(s)';const ul=$('#tasks-list',root);ul.replaceChildren();list.sort((a,b)=>b.created-a.created).forEach(t=>{const li=document.createElement('li');li.innerHTML='<label><input type="checkbox" '+(t.done?'checked':'')+'> <span>'+escapeHTML(t.text)+'</span></label><button aria-label="Excluir">Excluir</button>';li.querySelector('input').onchange=async e=>{await put('tasks',{...t,done:e.target.checked});draw();};li.querySelector('button').onclick=async()=>{await del('tasks',t.id);draw();};ul.append(li);});}
-    $('#task-form',root).onsubmit=async e=>{e.preventDefault();const input=$('#task-input',root);await put('tasks',{id:uid(),text:input.value.trim(),done:false,created:Date.now()});input.value='';draw();notifyCenter('Tarefa adicionada', 'A tarefa "'+$('#task-input',root).value+'" foi salva.');};await draw();
+    $('#task-form',root).onsubmit=async e=>{e.preventDefault();const input=$('#task-input',root),taskText=input.value.trim();await put('tasks',{id:uid(),text:taskText,done:false,created:Date.now()});input.value='';draw();notifyCenter('Tarefa adicionada', 'A tarefa "'+taskText+'" foi salva.');};await draw();
   }
 
   function evaluateMath(source){
