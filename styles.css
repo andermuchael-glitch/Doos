@@ -554,3 +554,37 @@ button:active{transform:scale(.985)}
 /* Android APK layout and five-day weather */
 .widget-forecast{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:10px 0}.widget-forecast div{display:flex;flex-direction:column;gap:3px;padding:6px 3px;background:#ffffff0b;border-radius:7px;text-align:center}.widget-forecast span{font-size:10px;text-transform:capitalize;color:var(--muted)}.widget-forecast strong{font-size:10px;white-space:nowrap}.widget-location{width:100%;margin-top:7px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);color:var(--text)}.window-body .muted{font-size:11px}
 @media(max-width:700px){.window{position:fixed!important;left:6px!important;top:6px!important;width:calc(100vw - 12px)!important;height:calc(100dvh - 78px)!important;max-width:none!important;max-height:none!important}.window-body{overflow:auto;padding:10px}.window-titlebar{min-height:42px}.desktop-widgets{padding:0 10px 12px}.widget-grid{grid-template-columns:1fr}.widget-forecast{gap:3px}.widget-forecast strong{font-size:9px}.taskbar{max-width:100vw;overflow-x:auto}.slides-layout{grid-template-columns:86px minmax(0,1fr)}.slide-canvas{min-width:0}.music-hero{grid-template-columns:1fr}.music-art{min-height:150px}.music-main-controls{gap:7px}}
+
+/* Android: respeita a barra de status e evita sobreposição dos controles das janelas */
+@media (max-width: 700px) {
+  #window-layer .window {
+    top: max(42px, calc(env(safe-area-inset-top, 0px) + 18px)) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 112px);
+  }
+  #window-layer .window.maximized {
+    inset: max(42px, calc(env(safe-area-inset-top, 0px) + 18px)) 6px 60px !important;
+    max-height: none;
+  }
+  .window-titlebar {
+    min-height: 48px;
+    height: 48px;
+    padding-left: 12px;
+    padding-right: 10px;
+    gap: 8px;
+  }
+  .window-titlebar > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .window-titlebar nav {
+    flex: none;
+    gap: 7px;
+  }
+  .window-titlebar nav button {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+  }
+}
