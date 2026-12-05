@@ -29,6 +29,8 @@
     diagnostics:{title:'Diagnóstico',icon:'🩺',w:620,h:500},
     appstore:{title:'Central de apps',icon:'🧩',w:620,h:500},
     games:{title:'Doos Arcade',icon:'🎮',w:820,h:640},
+    browser:{title:'Doos Browser',icon:'🌐',w:980,h:680},
+    office:{title:'Doos Office',icon:'🗂️',w:820,h:600},
   };
   const dbPromise = new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)){ resolve(null); return; }
@@ -180,6 +182,7 @@
     $('#login').hidden=true;$('#desktop').hidden=false;
     const status=$('.taskbar-right span');if(status)status.textContent='● Nuvem conectada';
     startClock();
+    initDesktopWidgets();
     startCloudSync();
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
@@ -217,6 +220,8 @@
     if(name==='diagnostics')return diagnostics(root);
     if(name==='appstore')return appStore(root);
     if(name==='games')return gamesApp(root,id);
+    if(name==='browser')return browserApp(root,id);
+    if(name==='office')return officeApp(root);
     if(name==='calendar')return calendarApp(root);
     if(name==='contacts')return contactsApp(root);
     if(name==='vault')return vaultApp(root);
@@ -846,6 +851,57 @@
       document.addEventListener('keydown',key);stage.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[b.dataset.dir];setDir(...d);});$('#snake-start',stage).onclick=toggle;reset();cleanup=()=>{clearInterval(timer);document.removeEventListener('keydown',key);};
     }
     root.querySelectorAll('[data-game]').forEach(b=>b.onclick=()=>select(b.dataset.game));select('memory');state.windows.get(id).cleanup=()=>cleanup();
+  }
+
+
+  function browserApp(root,id){
+    const saved=JSON.parse(localStorage.getItem('doos_browser_tabs')||'[]');
+    let tabs=saved.length?saved:[{id:uid(),title:'Nova aba',url:'https://www.google.com/webhp?igu=1'}],active=tabs[0].id;
+    root.innerHTML='<div class="browser-shell"><div class="browser-tabs" id="browser-tabs"></div><form class="browser-toolbar" id="browser-form"><button type="button" id="browser-back" title="Voltar">←</button><button type="button" id="browser-forward" title="Avançar">→</button><button type="button" id="browser-reload" title="Recarregar">↻</button><input id="browser-url" aria-label="Endereço ou pesquisa" placeholder="Digite um endereço ou pesquise"><button class="primary">Ir</button><button type="button" id="browser-external">↗</button></form><div class="browser-frame-wrap"><iframe id="browser-frame" title="Navegação web" referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe><div id="browser-blocked" class="browser-blocked" hidden>Este site não permite ser exibido dentro de outro aplicativo.<br><button id="browser-open-external">Abrir em nova aba</button></div></div><div class="browser-foot"><span id="browser-status">Navegação protegida pelo navegador</span><button id="browser-favorite">☆ Favoritar</button><button id="browser-favorites">Favoritos</button><button id="browser-history">Histórico</button></div></div>';
+    const $r=q=>root.querySelector(q),frame=$r('#browser-frame'),urlInput=$r('#browser-url');
+    function persist(){localStorage.setItem('doos_browser_tabs',JSON.stringify(tabs));}
+    function normalize(v){v=v.trim();if(!v)return 'https://www.google.com';if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){if(v.includes('.')&&!v.includes(' '))v='https://'+v;else v='https://www.google.com/search?q='+encodeURIComponent(v);}return v;}
+    function current(){return tabs.find(t=>t.id===active);}
+    function renderTabs(){const box=$r('#browser-tabs');box.innerHTML=tabs.map(t=>'<button class="browser-tab '+(t.id===active?'active':'')+'" data-tab="'+t.id+'">'+escapeHTML(t.title||'Aba')+' ×</button>').join('')+'<button id="browser-new-tab">＋</button>';box.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{active=b.dataset.tab;loadCurrent();renderTabs();});$r('#browser-new-tab').onclick=()=>{const t={id:uid(),title:'Nova aba',url:'https://www.google.com/webhp?igu=1'};tabs.push(t);active=t.id;persist();renderTabs();loadCurrent();};}
+    function loadCurrent(){const t=current();if(!t)return;urlInput.value=t.url;frame.src=t.url;$r('#browser-blocked').hidden=true;$r('#browser-status').textContent='Se a página não carregar, abra em nova aba.';}
+    $r('#browser-form').onsubmit=e=>{e.preventDefault();const t=current();t.url=normalize(urlInput.value);t.title=new URL(t.url).hostname;persist();loadCurrent();renderTabs();};
+    $r('#browser-external').onclick=()=>window.open(current().url,'_blank','noopener');
+    $r('#browser-open-external').onclick=()=>window.open(current().url,'_blank','noopener');
+    $r('#browser-reload').onclick=()=>{try{frame.contentWindow.location.reload();}catch{loadCurrent();}};
+    $r('#browser-back').onclick=()=>{try{frame.contentWindow.history.back();}catch{notify('Use a navegação do site ou abra em nova aba.');}};
+    $r('#browser-forward').onclick=()=>{try{frame.contentWindow.history.forward();}catch{}};
+    $r('#browser-favorite').onclick=()=>{const f=JSON.parse(localStorage.getItem('doos_browser_favorites')||'[]');if(!f.some(x=>x.url===current().url)){f.push({title:current().title,url:current().url});localStorage.setItem('doos_browser_favorites',JSON.stringify(f));notify('Favorito salvo.');}};
+    $r('#browser-favorites').onclick=()=>{const f=JSON.parse(localStorage.getItem('doos_browser_favorites')||'[]');const v=prompt('Favoritos:\n'+f.map((x,i)=>(i+1)+'. '+x.title+' — '+x.url).join('\n')+'\n\nDigite o número para abrir:');const item=f[Number(v)-1];if(item){current().url=item.url;current().title=item.title;persist();loadCurrent();}};
+    $r('#browser-history').onclick=()=>{const hist=JSON.parse(localStorage.getItem('doos_browser_history')||'[]');alert('Histórico recente:\n'+hist.slice(-30).reverse().map(x=>x.title+' — '+x.url).join('\n'));};
+    frame.addEventListener('load',()=>{const t=current();if(!t)return;try{const title=frame.contentDocument.title;if(title)t.title=title;}catch{}const hist=JSON.parse(localStorage.getItem('doos_browser_history')||'[]');if(!hist.length||hist[hist.length-1].url!==t.url){hist.push({title:t.title,url:t.url,at:Date.now()});localStorage.setItem('doos_browser_history',JSON.stringify(hist.slice(-200)));}persist();renderTabs();});
+    renderTabs();loadCurrent();state.windows.get(id).cleanup=()=>{persist();};
+  }
+  function officeApp(root){
+    root.innerHTML='<div class="office-home"><div class="office-hero"><div class="office-logo">DOOS <b>OFFICE</b></div><h2>Produtividade sem limites</h2><p>Crie e edite documentos, planilhas e apresentações com compatibilidade com os formatos do Microsoft Office.</p></div><div class="office-app-grid"><a href="https://www.microsoft365.com/launch/word" target="_blank" rel="noopener"><span>W</span><strong>Word</strong><small>Documentos .docx</small></a><a href="https://www.microsoft365.com/launch/excel" target="_blank" rel="noopener"><span>E</span><strong>Excel</strong><small>Planilhas .xlsx</small></a><a href="https://www.microsoft365.com/launch/powerpoint" target="_blank" rel="noopener"><span>P</span><strong>PowerPoint</strong><small>Apresentações .pptx</small></a></div><div class="office-note"><strong>Compatibilidade completa</strong><p>Os editores online da Microsoft abrem em uma nova aba e permitem trabalhar com DOCX, XLSX e PPTX. Entre com sua conta Microsoft. Para integrar esses editores diretamente às janelas do Doos e aos arquivos do Explorador, será necessário configurar autenticação e armazenamento Microsoft 365/OneDrive ou instalar um servidor ONLYOFFICE/Collabora.</p></div><div class="toolbar"><button id="office-files">Abrir arquivos do Doos</button><button id="office-help">Como integrar ao Explorador</button></div></div>';
+    root.querySelector('#office-files').onclick=()=>openApp('explorer');
+    root.querySelector('#office-help').onclick=()=>notify('A integração direta exige configurar o servidor de documentos e o armazenamento.');
+  }
+  function initDesktopWidgets(){
+    const host=document.getElementById('desktop-widgets');if(!host||host.dataset.ready)return;host.dataset.ready='1';
+    const defaults=[{id:'clock',title:'Relógio',x:0,y:0},{id:'weather',title:'Clima',x:1,y:0},{id:'calendar',title:'Calendário',x:2,y:0}];
+    let layout=JSON.parse(localStorage.getItem('doos_widget_layout')||'null')||defaults;
+    host.innerHTML='<div class="widget-actions"><button id="widget-add">＋ Widgets</button><button id="widget-reset">Restaurar posição</button></div><div class="widget-grid" id="widget-grid"></div>';
+    const grid=host.querySelector('#widget-grid');
+    function save(){localStorage.setItem('doos_widget_layout',JSON.stringify(layout));}
+    function render(){grid.innerHTML='';layout.forEach((w,index)=>{const el=document.createElement('article');el.className='desktop-widget';el.dataset.widget=w.id;el.style.setProperty('--wx',w.x||0);el.style.setProperty('--wy',w.y||0);let body='';
+      if(w.id==='clock')body='<div class="widget-clock" id="widget-time">--:--</div><div class="widget-date" id="widget-date"></div>';
+      if(w.id==='weather')body='<div class="weather-temp" id="widget-temp">--°</div><div id="widget-weather-label">Informe uma cidade</div><form class="weather-form"><input placeholder="Cidade" aria-label="Cidade"><button>Buscar</button></form>';
+      if(w.id==='calendar')body='<div class="widget-date" id="widget-month"></div><div class="widget-calendar" id="widget-days"></div>';
+      el.innerHTML='<header draggable="true"><strong>'+w.title+'</strong><button data-remove="'+index+'" aria-label="Remover widget">×</button></header><div class="widget-content">'+body+'</div>';grid.append(el);
+      el.querySelector('[data-remove]').onclick=()=>{layout.splice(index,1);save();render();};
+      const head=el.querySelector('header');head.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',String(index)));el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();const from=Number(e.dataTransfer.getData('text/plain'));const to=layout.findIndex(x=>x.id===w.id);if(from!==to&&from>=0){const [item]=layout.splice(from,1);layout.splice(to,0,item);layout.forEach((x,i)=>{x.x=i%3;x.y=Math.floor(i/3);});save();render();}});
+      if(w.id==='weather')el.querySelector('form').onsubmit=async e=>{e.preventDefault();const city=e.target.querySelector('input').value.trim();if(!city)return;try{const g=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=pt&format=json').then(r=>r.json());if(!g.results?.length)throw Error('Cidade não encontrada');const p=g.results[0],v=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.latitude+'&longitude='+p.longitude+'&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto').then(r=>r.json());el.querySelector('#widget-temp').textContent=Math.round(v.current.temperature_2m)+'°C';el.querySelector('#widget-weather-label').textContent=p.name+' • Máx '+Math.round(v.daily.temperature_2m_max[0])+'° / Mín '+Math.round(v.daily.temperature_2m_min[0])+'°';localStorage.setItem('doos_weather_city',city);}catch(err){notify(err.message||'Falha ao consultar clima.');}};
+    });tickWidgets();}
+    function tickWidgets(){const now=new Date();const t=host.querySelector('#widget-time');if(t)t.textContent=now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});const d=host.querySelector('#widget-date');if(d)d.textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});const m=host.querySelector('#widget-month');if(m)m.textContent=now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});const days=host.querySelector('#widget-days');if(days){const first=new Date(now.getFullYear(),now.getMonth(),1).getDay(),count=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();days.innerHTML=Array.from({length:first},()=>'<i></i>').concat(Array.from({length:count},(_,i)=>'<span class="'+(i+1===now.getDate()?'today':'')+'">'+(i+1)+'</span>')).join('');}}
+    host.querySelector('#widget-add').onclick=()=>{const id=prompt('Widget: clock (relógio), weather (clima) ou calendar (calendário)');if(!['clock','weather','calendar'].includes(id))return; if(layout.some(x=>x.id===id)){notify('Esse widget já está na área de trabalho.');return;}layout.push({id,title:{clock:'Relógio',weather:'Clima',calendar:'Calendário'}[id],x:layout.length%3,y:Math.floor(layout.length/3)});save();render();};
+    host.querySelector('#widget-reset').onclick=()=>{layout=defaults.map(x=>({...x}));save();render();};
+    render();const city=localStorage.getItem('doos_weather_city');if(city){const input=host.querySelector('.weather-form input');if(input){input.value=city;host.querySelector('.weather-form button').click();}}
+    clearInterval(initDesktopWidgets.timer);initDesktopWidgets.timer=setInterval(tickWidgets,1000);
   }
 
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
