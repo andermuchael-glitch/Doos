@@ -52,20 +52,53 @@
   const escapeHTML=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function notify(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(notify.t);notify.t=setTimeout(()=>el.classList.remove('show'),2600);}
   function applyTheme(){document.documentElement.dataset.theme=state.settings.theme;}
-  function boot(){
+  async function boot(){
     applyTheme(); $('#login-name').value=state.user;
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce) document.body.classList.add('reduce-motion');
-    setTimeout(()=>{$('#boot').hidden=true;$('#login').hidden=false;},350);
+    const showLogin=(message)=>{
+      $('#boot').hidden=true;
+      $('#desktop').hidden=true;
+      $('#login').hidden=false;
+      if(message) $('#auth-status').textContent=message;
+    };
     const cfg=window.DOOS_SUPABASE_CONFIG;
     if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
-      state.supabase=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-      state.supabase.auth.getSession().then(({data})=>{if(data.session){state.session=data.session;enterDesktop(data.session.user);}});
-      state.supabase.auth.onAuthStateChange((_event,session)=>{state.session=session;if(session)enterDesktop(session.user);});
-    }else{$('#auth-status').textContent='Serviço de autenticação indisponível. Verifique a conexão.';}
+      try{
+        state.supabase=window.supabase.createClient(cfg.url,cfg.anonKey,{
+          auth:{
+            persistSession:true,
+            autoRefreshToken:true,
+            detectSessionInUrl:true,
+            storage:window.localStorage,
+            storageKey:'doos-os-auth-v1'
+          }
+        });
+        let authReady=false;
+        state.supabase.auth.onAuthStateChange((event,session)=>{
+          state.session=session;
+          if(session) enterDesktop(session.user);
+          else if(authReady&&event==='SIGNED_OUT') showLogin('Sessão encerrada. Entre novamente quando quiser.');
+        });
+        const {data,error}=await state.supabase.auth.getSession();
+        if(error) throw error;
+        authReady=true;
+        if(data.session){
+          state.session=data.session;
+          enterDesktop(data.session.user);
+        }else{
+          showLogin('Entre com sua conta Doos.');
+        }
+      }catch(err){
+        console.error('Falha ao restaurar sessão Doos:',err);
+        showLogin('Não foi possível restaurar sua sessão. Verifique a conexão e entre novamente.');
+      }
+    }else{
+      showLogin('Serviço de autenticação indisponível. Verifique a conexão.');
+    }
     $('#auth-mode-toggle').addEventListener('click',()=>{state.authMode=state.authMode==='login'?'signup':'login';const signup=state.authMode==='signup';$('#auth-mode-toggle').textContent=signup?'Já tenho conta':'Criar conta';$('#login-form button.primary').textContent=signup?'Criar minha conta':'Entrar no sistema';$('#login-name-wrap').hidden=!signup;$('#login-name').required=signup;$('#login-password').autocomplete=signup?'new-password':'current-password';$('#auth-reset').hidden=signup;$('#auth-status').textContent=signup?'Crie sua conta para sincronizar seus dados.':'Entre com sua conta Doos.';});
     $('#auth-reset').addEventListener('click',async()=>{const email=$('#login-email').value.trim();if(!email){$('#auth-status').textContent='Informe seu e-mail para receber o link de recuperação.';$('#login-email').focus();return;}if(!state.supabase){$('#auth-status').textContent='Serviço de autenticação indisponível.';return;}const b=$('#auth-reset');b.disabled=true;$('#auth-status').textContent='Enviando link de recuperação…';try{const {error}=await state.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)throw error;$('#auth-status').textContent='Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.';}catch(err){$('#auth-status').textContent=err.message||'Não foi possível enviar o link.';}finally{b.disabled=false;}});
-     $('#login-form').addEventListener('submit',async e=>{
+    $('#login-form').addEventListener('submit',async e=>{
       e.preventDefault();
       if(!state.supabase){$('#auth-status').textContent='Não foi possível conectar ao Supabase. Verifique sua internet.';return;}
       const email=$('#login-email').value.trim(),password=$('#login-password').value,name=$('#login-name').value.trim()||email.split('@')[0];
