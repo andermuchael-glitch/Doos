@@ -45,9 +45,20 @@
     const db=await dbPromise; if(!db) throw Error('IndexedDB não está disponível neste navegador.');
     return new Promise((resolve,reject)=>{const tx=db.transaction(name,mode), req=fn(tx.objectStore(name)); tx.oncomplete=()=>resolve(req?.result); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);});
   }
+  let cloudSyncTimer=null, cloudSyncRunning=false, cloudSyncAgain=false, restoringCloud=false;
   const all=(name)=>store(name,'readonly',s=>s.getAll());
-  const put=(name,value)=>store(name,'readwrite',s=>s.put(value));
-  const del=(name,id)=>store(name,'readwrite',s=>s.delete(id));
+  const put=async(name,value)=>{
+    const saved=value&&typeof value==='object'&&!Array.isArray(value)?{...value,updated:Date.now()}:value;
+    const result=await store(name,'readwrite',s=>s.put(saved));
+    if(!restoringCloud) scheduleCloudSync();
+    return result;
+  };
+  const del=async(name,id)=>{
+    const previous=(await store(name,'readonly',s=>s.get(id)));
+    const result=await store(name,'readwrite',s=>s.delete(id));
+    if(!restoringCloud&&previous) scheduleCloudTombstone(name,previous);
+    return result;
+  };
   const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());
   const escapeHTML=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function notify(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(notify.t);notify.t=setTimeout(()=>el.classList.remove('show'),2600);}
@@ -136,6 +147,7 @@
     $('#login').hidden=true;$('#desktop').hidden=false;
     const status=$('.taskbar-right span');if(status)status.textContent='● Nuvem conectada';
     startClock();
+    startCloudSync();
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
@@ -231,9 +243,43 @@
     const hex=[...hash].map(x=>x.toString(16).padStart(2,'0')).join('');
     return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
   }
+  function cloudCollection(name){return name==='files'?'files':name==='tasks'?'tasks':'settings';}
+  async function cloudRecordId(collection,localId){
+    const bytes=new TextEncoder().encode((state.session?.user?.id||'')+'|'+collection+'|'+String(localId));
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
+    hash[6]=(hash[6]&0x0f)|0x50;hash[8]=(hash[8]&0x3f)|0x80;
+    const hex=[...hash].map(x=>x.toString(16).padStart(2,'0')).join('');
+    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+  }
+  async function upsertCloudRecord(collection,localId,payload,extra={}){
+    if(!state.supabase||!state.session)return;
+    const row={id:await cloudRecordId(collection,localId),owner_id:state.session.user.id,collection,data:{local_id:String(localId),payload,...extra}};
+    const {error}=await state.supabase.from('doos_records').upsert(row,{onConflict:'id'});
+    if(error)throw error;
+  }
+  function scheduleCloudSync(){
+    if(!state.session||!state.supabase)return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer=setTimeout(()=>runCloudSync(),900);
+  }
+  function scheduleCloudTombstone(name,item){
+    if(!state.session||!state.supabase)return;
+    const collection=cloudCollection(name),localId=name==='meta'?item.key:item.id;
+    (async()=>{
+      try{
+        if(name==='files'&&item.blob instanceof Blob){
+          const path=state.session.user.id+'/'+encodeURIComponent(String(localId));
+          await state.supabase.storage.from('doos-user-files').remove([path]);
+        }
+        const id=await cloudRecordId(collection,localId);
+        const {error}=await state.supabase.from('doos_records').upsert({id,owner_id:state.session.user.id,collection,data:{local_id:String(localId),deleted:true}},{onConflict:'id'});
+        if(error)throw error;
+      }catch(err){console.warn('Doos cloud delete sync:',err);notify('Exclusão salva neste dispositivo; a nuvem será sincronizada quando a conexão voltar.');}
+    })();
+  }
   async function syncLocalToCloud(){
     if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
-    const userId=state.session.user.id, rows=[], skipped=[];
+    const userId=state.session.user.id, rows=[];
     for(const item of await all('files')){
       const payload={...item};delete payload.blob;
       const data={local_id:String(item.id),payload};
@@ -247,44 +293,98 @@
     }
     for(const item of await all('tasks'))rows.push({id:await cloudRecordId('tasks',item.id),owner_id:userId,collection:'tasks',data:{local_id:String(item.id),payload:item}});
     for(const item of await all('meta'))rows.push({id:await cloudRecordId('settings',item.key),owner_id:userId,collection:'settings',data:{local_id:String(item.key),payload:item}});
-    if(rows.length){
-      const {error}=await state.supabase.from('doos_records').upsert(rows,{onConflict:'id'});
+    const browserState={};
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(!key||key.startsWith('sb-')||key.includes('auth-token'))continue;
+      browserState[key]=localStorage.getItem(key);
+    }
+    rows.push({id:await cloudRecordId('settings','__local_storage__'),owner_id:userId,collection:'settings',data:{local_id:'__local_storage__',payload:{key:'__local_storage__',value:browserState,updated:Date.now()}}});
+    for(let i=0;i<rows.length;i+=100){
+      const {error}=await state.supabase.from('doos_records').upsert(rows.slice(i,i+100),{onConflict:'id'});
       if(error)throw error;
     }
-    return {count:rows.length,skipped};
+    return {count:rows.length};
   }
   async function restoreCloudToLocal(){
     if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
-    const {data,error}=await state.supabase.from('doos_records').select('collection,data').eq('owner_id',state.session.user.id);
+    const {data,error}=await state.supabase.from('doos_records').select('id,collection,data,updated_at').eq('owner_id',state.session.user.id);
     if(error)throw error;
-    let added=0;
-    for(const row of data||[]){
-      const payload=row.data?.payload,localId=row.data?.local_id;
-      if(!payload||localId==null)continue;
-      if(row.collection==='files'||row.collection==='tasks'){
-        const existing=(await all(row.collection)).some(x=>String(x.id)===String(localId));
-        if(!existing){
-          let restored={...payload};
-          if(row.collection==='files'&&row.data?.storage_path){
+    let added=0,updated=0;
+    restoringCloud=true;
+    try{
+      for(const row of data||[]){
+        const localId=row.data?.local_id;
+        if(localId==null)continue;
+        const collection=row.collection==='files'?'files':row.collection==='tasks'?'tasks':'meta';
+        if(row.data?.deleted){
+          if(collection==='meta')await store('meta','readwrite',s=>s.delete(localId));
+          else await store(collection,'readwrite',s=>s.delete(localId));
+          continue;
+        }
+        const payload=row.data?.payload;
+        if(!payload)continue;
+        if(localId==='__local_storage__'&&collection==='meta'){
+          const values=payload.value||{};
+          for(const [key,value] of Object.entries(values)){
+            if(key.startsWith('sb-')||key.includes('auth-token'))continue;
+            if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);
+          }
+          continue;
+        }
+        const existing=collection==='meta'
+          ? await store('meta','readonly',s=>s.get(localId))
+          : await store(collection,'readonly',s=>s.get(localId));
+        const cloudTime=Date.parse(row.updated_at||0)||0;
+        const localTime=Number(existing?.updated||0);
+        if(!existing||cloudTime>localTime){
+          let restored={...payload,updated:cloudTime||Date.now()};
+          if(collection==='files'&&row.data?.storage_path){
             const {data:blob,error:downloadError}=await state.supabase.storage.from('doos-user-files').download(row.data.storage_path);
             if(downloadError)throw new Error('Falha ao baixar '+(payload.name||'arquivo')+': '+downloadError.message);
             restored.blob=blob;
           }
-          await put(row.collection,restored);added++;
+          if(collection==='meta')await store('meta','readwrite',s=>s.put(restored));
+          else await store(collection,'readwrite',s=>s.put(restored));
+          if(existing)updated++;else added++;
         }
-      }else if(row.collection==='settings'){
-        const existing=(await all('meta')).some(x=>String(x.key)===String(localId));
-        if(!existing){await put('meta',payload);added++;}
       }
+    }finally{restoringCloud=false;}
+    if(localStorage.getItem('doos_theme')){state.settings.theme=localStorage.getItem('doos_theme');applyTheme();}
+    return {added,updated};
+  }
+  async function runCloudSync(){
+    if(cloudSyncRunning||!state.session||!state.supabase){cloudSyncAgain=true;return;}
+    cloudSyncRunning=true;cloudSyncAgain=false;
+    try{
+      await syncLocalToCloud();
+      await restoreCloudToLocal();
+      const status=$('#cloud-sync-status');
+      if(status)status.textContent='☁️ Sincronizado automaticamente • '+new Date().toLocaleTimeString('pt-BR');
+    }catch(err){
+      console.warn('Doos cloud sync:',err);
+      const status=$('#cloud-sync-status');
+      if(status)status.textContent='Sincronização pendente: '+(err.message||'verifique sua conexão');
+    }finally{
+      cloudSyncRunning=false;
+      if(cloudSyncAgain){cloudSyncAgain=false;scheduleCloudSync();}
     }
-    return {added};
+  }
+  async function startCloudSync(){
+    if(!state.session||!state.supabase)return;
+    await restoreCloudToLocal().catch(err=>console.warn('Doos cloud restore:',err));
+    await syncLocalToCloud().catch(err=>console.warn('Doos cloud upload:',err));
+    clearInterval(startCloudSync.timer);
+    startCloudSync.timer=setInterval(()=>runCloudSync(),30000);
+    window.addEventListener('online',scheduleCloudSync);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)runCloudSync();});
   }
   function settings(root){
-    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento local</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">O envio atualiza sua cópia na nuvem. O download apenas adiciona registros que ainda não existem neste dispositivo; não substitui dados locais. Imagens e outros arquivos importados são enviados ao armazenamento privado da sua conta.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados permanecem neste navegador até você escolher enviá-los. O cofre mantém suas credenciais criptografadas localmente.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
+    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento e backup</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">A sincronização automática mantém arquivos, tarefas, configurações, notas, contatos, calendário, preferências e demais registros compatíveis atualizados entre dispositivos. O backup manual continua disponível como proteção adicional.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados são mantidos neste dispositivo e sincronizados automaticamente com sua conta na nuvem. O cofre mantém os dados criptografados antes da sincronização.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
     $('#theme',root).value=state.settings.theme;$('#theme',root).onchange=e=>{state.settings.theme=e.target.value;localStorage.setItem('doos_theme',e.target.value);applyTheme();};
     $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;
     const cloudStatus=$('#cloud-sync-status',root);
-    if(state.session){cloudStatus.textContent='Conectado como '+(state.session.user.email||'usuário Doos')+'. Sincronização manual disponível.';}
+    if(state.session){cloudStatus.textContent='Conectado como '+(state.session.user.email||'usuário Doos')+'. Sincronização automática ativa.';}
     else{cloudStatus.textContent='Entre na sua conta Doos para usar a nuvem.';}
     $('#cloud-upload',root).onclick=async()=>{const b=$('#cloud-upload',root);b.disabled=true;cloudStatus.textContent='Enviando dados…';try{const result=await syncLocalToCloud();cloudStatus.textContent=result.count+' registros enviados/atualizados, incluindo arquivos e imagens.';notify('Envio para a nuvem concluído.');}catch(err){cloudStatus.textContent='Falha no envio: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};
     $('#cloud-download',root).onclick=async()=>{const b=$('#cloud-download',root);b.disabled=true;cloudStatus.textContent='Consultando a nuvem…';try{const result=await restoreCloudToLocal();cloudStatus.textContent=result.added+' registros novos adicionados. Os dados locais existentes foram preservados.';notify('Download da nuvem concluído. Feche e reabra os aplicativos para atualizar as listas.');}catch(err){cloudStatus.textContent='Falha no download: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
