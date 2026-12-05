@@ -31,6 +31,8 @@
     games:{title:'Doos Arcade',icon:'🎮',w:820,h:640},
     browser:{title:'Doos Browser',icon:'🌐',w:980,h:680},
     office:{title:'Doos Office',icon:'🗂️',w:820,h:600},
+    'office-doc':{title:'Editor de documentos',icon:'📝',w:900,h:680},
+    'office-slides':{title:'Apresentações',icon:'📽️',w:900,h:680},
   };
   const dbPromise = new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)){ resolve(null); return; }
@@ -222,6 +224,8 @@
     if(name==='games')return gamesApp(root,id);
     if(name==='browser')return browserApp(root,id);
     if(name==='office')return officeApp(root);
+    if(name==='office-doc')return officeDocument(root,opts.fileId);
+    if(name==='office-slides')return officeSlides(root,opts.fileId);
     if(name==='calendar')return calendarApp(root);
     if(name==='contacts')return contactsApp(root);
     if(name==='vault')return vaultApp(root);
@@ -876,10 +880,44 @@
     frame.addEventListener('load',()=>{const t=current();if(!t)return;try{const title=frame.contentDocument.title;if(title)t.title=title;}catch{}const hist=JSON.parse(localStorage.getItem('doos_browser_history')||'[]');if(!hist.length||hist[hist.length-1].url!==t.url){hist.push({title:t.title,url:t.url,at:Date.now()});localStorage.setItem('doos_browser_history',JSON.stringify(hist.slice(-200)));}persist();renderTabs();});
     renderTabs();loadCurrent();state.windows.get(id).cleanup=()=>{persist();};
   }
-  function officeApp(root){
-    root.innerHTML='<div class="office-home"><div class="office-hero"><div class="office-logo">DOOS <b>OFFICE</b></div><h2>Produtividade sem limites</h2><p>Crie e edite documentos, planilhas e apresentações com compatibilidade com os formatos do Microsoft Office.</p></div><div class="office-app-grid"><a href="https://www.microsoft365.com/launch/word" target="_blank" rel="noopener"><span>W</span><strong>Word</strong><small>Documentos .docx</small></a><a href="https://www.microsoft365.com/launch/excel" target="_blank" rel="noopener"><span>E</span><strong>Excel</strong><small>Planilhas .xlsx</small></a><a href="https://www.microsoft365.com/launch/powerpoint" target="_blank" rel="noopener"><span>P</span><strong>PowerPoint</strong><small>Apresentações .pptx</small></a></div><div class="office-note"><strong>Compatibilidade completa</strong><p>Os editores online da Microsoft abrem em uma nova aba e permitem trabalhar com DOCX, XLSX e PPTX. Entre com sua conta Microsoft. Para integrar esses editores diretamente às janelas do Doos e aos arquivos do Explorador, será necessário configurar autenticação e armazenamento Microsoft 365/OneDrive ou instalar um servidor ONLYOFFICE/Collabora.</p></div><div class="toolbar"><button id="office-files">Abrir arquivos do Doos</button><button id="office-help">Como integrar ao Explorador</button></div></div>';
-    root.querySelector('#office-files').onclick=()=>openApp('explorer');
-    root.querySelector('#office-help').onclick=()=>notify('A integração direta exige configurar o servidor de documentos e o armazenamento.');
+  async function officeApp(root){
+    root.innerHTML='<div class="office-home"><div class="office-hero"><div class="office-logo">DOOS <b>OFFICE</b></div><h2>Seu espaço de produtividade</h2><p>Editor próprio do Doos. Crie documentos, planilhas e apresentações e salve tudo no Explorador, com sincronização pela nuvem.</p></div><div class="office-app-grid"><button data-create="document"><span>W</span><strong>Documentos</strong><small>Textos e formatação</small></button><button data-create="sheet"><span>E</span><strong>Planilhas</strong><small>Tabelas e cálculos em CSV</small></button><button data-create="slides"><span>P</span><strong>Apresentações</strong><small>Slides editáveis</small></button></div><div class="office-note"><strong>Arquivos do Doos Office</strong><div id="office-recent">Carregando arquivos...</div></div></div>';
+    root.querySelectorAll('[data-create]').forEach(b=>b.onclick=()=>createOfficeFile(b.dataset.create));
+    async function createOfficeFile(type){
+      const name=prompt('Nome do arquivo',({document:'Novo documento',sheet:'Nova planilha',slides:'Nova apresentação'}[type]));if(!name?.trim())return;
+      const ext={document:'.doctxt',sheet:'.csv',slides:'.doosslides'}[type];
+      const f={id:uid(),name:name.trim()+ext,type:'file',parent:'root',mime:'application/x-doos-'+type,officeType:type,content:type==='sheet'?'':type==='slides'?JSON.stringify([{title:'Slide 1',body:'Clique para editar este conteúdo.'}]):'<h1>'+escapeHTML(name.trim())+'</h1><p>Comece a escrever...</p>',updated:Date.now()};
+      await put('files',f);notify('Arquivo criado e salvo no Doos.');drawRecent();
+      if(type==='document')openApp('office-doc',{newInstance:true,fileId:f.id});
+      if(type==='sheet')openApp('spreadsheet',{newInstance:true,fileId:f.id});
+      if(type==='slides')openApp('office-slides',{newInstance:true,fileId:f.id});
+    }
+    async function drawRecent(){const files=(await all('files')).filter(f=>f.officeType||/\\.(doctxt|doosslides)$/i.test(f.name)||f.mime==='text/csv').sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,8);const box=root.querySelector('#office-recent');box.innerHTML=files.length?files.map(f=>'<button class="office-recent-item" data-file="'+f.id+'">📄 '+escapeHTML(f.name)+'</button>').join(''):'<p class="muted">Nenhum arquivo criado ainda.</p>';box.querySelectorAll('[data-file]').forEach(b=>b.onclick=()=>{const f=files.find(x=>x.id===b.dataset.file);if(f.officeType==='document'||/\\.doctxt$/i.test(f.name))openApp('office-doc',{newInstance:true,fileId:f.id});else if(f.officeType==='slides'||/\\.doosslides$/i.test(f.name))openApp('office-slides',{newInstance:true,fileId:f.id});else openApp('spreadsheet',{newInstance:true,fileId:f.id});});}
+    drawRecent();
+  }
+  async function officeDocument(root,fileId){
+    let file=(await all('files')).find(f=>f.id===fileId);if(!file)return notify('Documento não encontrado.');
+    root.innerHTML='<div class="toolbar"><input id="office-doc-name" value="'+escapeHTML(file.name)+'"><button data-cmd="bold"><b>B</b></button><button data-cmd="italic"><i>I</i></button><button data-cmd="underline"><u>U</u></button><select id="office-doc-size"><option value="3">Normal</option><option value="5">Título</option><option value="2">Pequeno</option></select><button id="office-doc-save">Salvar</button><button id="office-doc-export">Exportar HTML</button><span id="office-doc-status">Salvo no Doos</span></div><article id="office-doc-editor" class="office-document" contenteditable="true" spellcheck="true"></article>';
+    const editor=root.querySelector('#office-doc-editor');editor.innerHTML=file.content||'<h1>Novo documento</h1><p>Comece a escrever...</p>';
+    root.querySelectorAll('[data-cmd]').forEach(b=>b.onclick=()=>{editor.focus();document.execCommand(b.dataset.cmd,false,null);});
+    root.querySelector('#office-doc-size').onchange=e=>{editor.focus();document.execCommand('formatBlock',false,e.target.value==='5'?'H1':e.target.value==='2'?'H3':'P');};
+    async function save(){file={...file,name:root.querySelector('#office-doc-name').value.trim()||'Documento.doctxt',content:editor.innerHTML,updated:Date.now()};await put('files',file);root.querySelector('#office-doc-status').textContent='Salvo na nuvem/localmente';}
+    root.querySelector('#office-doc-save').onclick=save;let timer;editor.oninput=()=>{root.querySelector('#office-doc-status').textContent='Salvando...';clearTimeout(timer);timer=setTimeout(save,600);};
+    root.querySelector('#office-doc-export').onclick=()=>saveDownload((file.name.replace(/\\.[^.]+$/,'')||'documento')+'.html',new Blob(['<!doctype html><meta charset="utf-8">'+editor.innerHTML],{type:'text/html'}));
+  }
+  async function officeSlides(root,fileId){
+    let file=(await all('files')).find(f=>f.id===fileId);if(!file)return notify('Apresentação não encontrada.');
+    let slides=[];try{slides=JSON.parse(file.content||'[]');}catch{}if(!slides.length)slides=[{title:'Slide 1',body:'Clique para editar este conteúdo.'}];let index=0;
+    root.innerHTML='<div class="toolbar"><input id="slides-name" value="'+escapeHTML(file.name)+'"><button id="slides-add">＋ Slide</button><button id="slides-delete">Excluir slide</button><button id="slides-save">Salvar</button><button id="slides-export">Exportar</button></div><div class="slides-layout"><nav id="slides-list"></nav><section class="slide-canvas"><input id="slide-title" placeholder="Título do slide"><textarea id="slide-body" placeholder="Conteúdo do slide"></textarea></section></div>';
+    const title=root.querySelector('#slide-title'),body=root.querySelector('#slide-body'),list=root.querySelector('#slides-list');
+    function sync(){slides[index].title=title.value;slides[index].body=body.value;}
+    function draw(){list.innerHTML=slides.map((x,i)=>'<button data-slide="'+i+'" class="'+(i===index?'active':'')+'">'+(i+1)+'. '+escapeHTML(x.title||'Sem título')+'</button>').join('');list.querySelectorAll('[data-slide]').forEach(b=>b.onclick=()=>{sync();index=Number(b.dataset.slide);draw();});title.value=slides[index].title||'';body.value=slides[index].body||'';}
+    async function save(){sync();file={...file,name:root.querySelector('#slides-name').value.trim()||'Apresentacao.doosslides',content:JSON.stringify(slides),updated:Date.now()};await put('files',file);notify('Apresentação salva.');}
+    root.querySelector('#slides-add').onclick=()=>{sync();slides.push({title:'Novo slide',body:''});index=slides.length-1;draw();};
+    root.querySelector('#slides-delete').onclick=()=>{if(slides.length===1)return notify('A apresentação precisa ter pelo menos um slide.');slides.splice(index,1);index=Math.max(0,index-1);draw();};
+    root.querySelector('#slides-save').onclick=save;title.oninput=body.oninput=()=>{sync();list.querySelector('[data-slide="'+index+'"]').textContent=(index+1)+'. '+(title.value||'Sem título');};
+    root.querySelector('#slides-export').onclick=()=>{sync();const html='<!doctype html><meta charset="utf-8><style>body{font:24px Arial;background:#182333;color:white}.slide{min-height:90vh;padding:8vw;page-break-after:always}</style>'+slides.map(x=>'<section class="slide"><h1>'+escapeHTML(x.title)+'</h1><p>'+escapeHTML(x.body).replace(/\\n/g,'<br>')+'</p></section>').join('');saveDownload('apresentacao.html',new Blob([html],{type:'text/html'}));};
+    draw();
   }
   function initDesktopWidgets(){
     const host=document.getElementById('desktop-widgets');if(!host||host.dataset.ready)return;host.dataset.ready='1';
