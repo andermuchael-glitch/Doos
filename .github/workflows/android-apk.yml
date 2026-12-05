@@ -27,10 +27,12 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install
+      - name: Build web assets
+        run: npm run build:web
       - name: Generate Android project
         run: npx cap add android
-      - name: Build web assets and sync native plugins
-        run: npm run build:web && npx cap sync android
+      - name: Sync native plugins
+        run: npx cap sync android
       - name: Add Android runtime permissions
         run: |
           python3 - <<'PY'
@@ -52,6 +54,8 @@ jobs:
               s=s.replace(marker, additions,1)
           p.write_text(s)
           PY
+      - name: Install Android SDK 37
+        run: yes | sdkmanager --licenses >/dev/null && sdkmanager 'platforms;android-37' 'build-tools;37.0.0'
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
