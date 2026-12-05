@@ -1,5 +1,5 @@
-const CACHE='doos-os-v26';
-const CORE=['./','./index.html','./styles.css?v=17','./script.js?v=27','./manifest.json?v=6'];
+const CACHE='doos-os-v27';
+const CORE=['./','./index.html','./styles.css?v=17','./script.js?v=28','./manifest.json?v=6'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
