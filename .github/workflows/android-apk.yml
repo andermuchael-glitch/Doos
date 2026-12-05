@@ -31,7 +31,7 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
       - name: Generate official Android app icons
-        run: npx capacitor-assets generate --android
+        run: node scripts/generate-brand-assets.mjs && npx capacitor-assets generate --android
       - name: Sync native plugins
         run: npx cap sync android
       - name: Add Android runtime permissions
