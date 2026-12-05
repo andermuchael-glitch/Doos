@@ -67,7 +67,17 @@
     applyTheme(); $('#login-name').value=state.user;
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce) document.body.classList.add('reduce-motion');
+    let bootFallbackTimer=setTimeout(()=>{
+      if(!$('#boot').hidden){
+        $('#boot').hidden=true;
+        $('#desktop').hidden=true;
+        $('#login').hidden=false;
+        $('#auth-status').textContent='A inicialização demorou mais que o esperado. Confira a conexão e entre novamente.';
+      }
+    },10000);
+    const finishBoot=()=>{clearTimeout(bootFallbackTimer);bootFallbackTimer=null;};
     const showLogin=(message)=>{
+      finishBoot();
       $('#boot').hidden=true;
       $('#desktop').hidden=true;
       $('#login').hidden=false;
@@ -114,6 +124,7 @@
         if(error) throw error;
         authReady=true;
         if(data.session){
+          finishBoot();
           state.session=data.session;
           enterDesktop(data.session.user);
         }else{
