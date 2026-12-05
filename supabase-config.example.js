@@ -1,6 +1,7 @@
-// Copy these values into the private deployment configuration when requested.
-// These are placeholders, not real credentials. Never use the service_role key here.
+// Public browser configuration for the Doos OS Supabase project.
+// Replace the placeholder with the project's Publishable key (sb_publishable_...)
+// or legacy anon key. Never put a secret/service_role key in this file.
 window.DOOS_SUPABASE_CONFIG = {
-  url: "https://YOUR_PROJECT_REF.supabase.co",
-  anonKey: "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+  url: "https://kfswzojecivrlmqonexo.supabase.co",
+  anonKey: "PASTE_SUPABASE_PUBLISHABLE_KEY_HERE"
 };
