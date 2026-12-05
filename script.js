@@ -202,8 +202,15 @@
     if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
     const userId=state.session.user.id, rows=[], skipped=[];
     for(const item of await all('files')){
-      if(item.blob){skipped.push(item.name);continue;}
-      rows.push({id:await cloudRecordId('files',item.id),owner_id:userId,collection:'files',data:{local_id:String(item.id),payload:item}});
+      const payload={...item};delete payload.blob;
+      const data={local_id:String(item.id),payload};
+      if(item.blob instanceof Blob){
+        const path=userId+'/'+encodeURIComponent(String(item.id));
+        const {error:uploadError}=await state.supabase.storage.from('doos-user-files').upload(path,item.blob,{upsert:true,contentType:item.mime||item.blob.type||'application/octet-stream'});
+        if(uploadError)throw new Error('Falha ao enviar '+item.name+': '+uploadError.message);
+        data.storage_path=path;
+      }
+      rows.push({id:await cloudRecordId('files',item.id),owner_id:userId,collection:'files',data});
     }
     for(const item of await all('tasks'))rows.push({id:await cloudRecordId('tasks',item.id),owner_id:userId,collection:'tasks',data:{local_id:String(item.id),payload:item}});
     for(const item of await all('meta'))rows.push({id:await cloudRecordId('settings',item.key),owner_id:userId,collection:'settings',data:{local_id:String(item.key),payload:item}});
@@ -223,7 +230,15 @@
       if(!payload||localId==null)continue;
       if(row.collection==='files'||row.collection==='tasks'){
         const existing=(await all(row.collection)).some(x=>String(x.id)===String(localId));
-        if(!existing){await put(row.collection,payload);added++;}
+        if(!existing){
+          let restored={...payload};
+          if(row.collection==='files'&&row.data?.storage_path){
+            const {data:blob,error:downloadError}=await state.supabase.storage.from('doos-user-files').download(row.data.storage_path);
+            if(downloadError)throw new Error('Falha ao baixar '+(payload.name||'arquivo')+': '+downloadError.message);
+            restored.blob=blob;
+          }
+          await put(row.collection,restored);added++;
+        }
       }else if(row.collection==='settings'){
         const existing=(await all('meta')).some(x=>String(x.key)===String(localId));
         if(!existing){await put('meta',payload);added++;}
@@ -232,13 +247,13 @@
     return {added};
   }
   function settings(root){
-    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento local</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">O envio atualiza sua cópia na nuvem. O download apenas adiciona registros que ainda não existem neste dispositivo; não substitui dados locais. Arquivos binários importados (como imagens e PDFs) ficam fora desta primeira etapa.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados permanecem neste navegador até você escolher enviá-los. O cofre mantém suas credenciais criptografadas localmente.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
+    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento local</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">O envio atualiza sua cópia na nuvem. O download apenas adiciona registros que ainda não existem neste dispositivo; não substitui dados locais. Imagens e outros arquivos importados são enviados ao armazenamento privado da sua conta.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados permanecem neste navegador até você escolher enviá-los. O cofre mantém suas credenciais criptografadas localmente.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
     $('#theme',root).value=state.settings.theme;$('#theme',root).onchange=e=>{state.settings.theme=e.target.value;localStorage.setItem('doos_theme',e.target.value);applyTheme();};
     $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;
     const cloudStatus=$('#cloud-sync-status',root);
     if(state.session){cloudStatus.textContent='Conectado como '+(state.session.user.email||'usuário Doos')+'. Sincronização manual disponível.';}
     else{cloudStatus.textContent='Entre na sua conta Doos para usar a nuvem.';}
-    $('#cloud-upload',root).onclick=async()=>{const b=$('#cloud-upload',root);b.disabled=true;cloudStatus.textContent='Enviando dados…';try{const result=await syncLocalToCloud();cloudStatus.textContent=result.count+' registros enviados/atualizados.'+(result.skipped.length?' '+result.skipped.length+' arquivo(s) binário(s) não enviados.':'');notify('Envio para a nuvem concluído.');}catch(err){cloudStatus.textContent='Falha no envio: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};
+    $('#cloud-upload',root).onclick=async()=>{const b=$('#cloud-upload',root);b.disabled=true;cloudStatus.textContent='Enviando dados…';try{const result=await syncLocalToCloud();cloudStatus.textContent=result.count+' registros enviados/atualizados, incluindo arquivos e imagens.';notify('Envio para a nuvem concluído.');}catch(err){cloudStatus.textContent='Falha no envio: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};
     $('#cloud-download',root).onclick=async()=>{const b=$('#cloud-download',root);b.disabled=true;cloudStatus.textContent='Consultando a nuvem…';try{const result=await restoreCloudToLocal();cloudStatus.textContent=result.added+' registros novos adicionados. Os dados locais existentes foram preservados.';notify('Download da nuvem concluído. Feche e reabra os aplicativos para atualizar as listas.');}catch(err){cloudStatus.textContent='Falha no download: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
   }
   function about(root){root.innerHTML='<div class="about"><div class="about-logo">DOOS</div><h2>Doos OS 2.0</h2><p>Desktop web leve, feito com HTML, CSS e JavaScript puro.</p><p>Aplicativos locais • IndexedDB • PWA • Sem dependências externas</p><p class="muted">Não substitui um sistema operacional nativo e não executa programas .exe.</p></div>';}
