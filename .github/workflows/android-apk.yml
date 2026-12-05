@@ -53,10 +53,11 @@ jobs:
               s=s.replace(marker, additions,1)
           p.write_text(s)
           PY
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
       - name: Install Android SDK 37
-        run: yes | sdkmanager --licenses >/dev/null && sdkmanager 'platforms;android-37' 'build-tools;37.0.0'
+        run: |
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/16.0/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-37' 'build-tools;37.0.0'
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --stacktrace
