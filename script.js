@@ -3,7 +3,7 @@
   'use strict';
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
-  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
+  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', supabase:null, session:null, authMode:'login', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
   const apps = {
     explorer:{title:'Arquivos',icon:'📁',w:760,h:520},
     notepad:{title:'Bloco de notas',icon:'📝',w:650,h:480},
@@ -57,7 +57,28 @@
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce) document.body.classList.add('reduce-motion');
     setTimeout(()=>{$('#boot').hidden=true;$('#login').hidden=false;},350);
-    $('#login-form').addEventListener('submit',e=>{e.preventDefault();state.user=$('#login-name').value.trim()||'Usuário';localStorage.setItem('doos_user',state.user);$('#welcome-user').textContent=state.user;$('#login').hidden=true;$('#desktop').hidden=false;startClock();});
+    const cfg=window.DOOS_SUPABASE_CONFIG;
+    if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
+      state.supabase=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+      state.supabase.auth.getSession().then(({data})=>{if(data.session){state.session=data.session;enterDesktop(data.session.user);}});
+      state.supabase.auth.onAuthStateChange((_event,session)=>{state.session=session;if(session)enterDesktop(session.user);});
+    }else{$('#auth-status').textContent='Serviço de autenticação indisponível. Verifique a conexão.';}
+    $('#auth-mode-toggle').addEventListener('click',()=>{state.authMode=state.authMode==='login'?'signup':'login';$('#auth-mode-toggle').textContent=state.authMode==='login'?'Criar conta':'Já tenho conta';$('#login-form button.primary').textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';$('#login-password').autocomplete=state.authMode==='login'?'current-password':'new-password';$('#auth-status').textContent=state.authMode==='login'?'Entre com sua conta Doos.':'Crie sua conta para sincronizar seus dados.';});
+    $('#login-form').addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!state.supabase){$('#auth-status').textContent='Não foi possível conectar ao Supabase. Verifique sua internet.';return;}
+      const email=$('#login-email').value.trim(),password=$('#login-password').value,name=$('#login-name').value.trim()||email.split('@')[0];
+      const submit=$('#login-form button.primary');submit.disabled=true;submit.textContent='Conectando…';$('#auth-status').textContent='Autenticando com segurança…';
+      try{
+        let result;
+        if(state.authMode==='signup')result=await state.supabase.auth.signUp({email,password,options:{data:{display_name:name}}});
+        else result=await state.supabase.auth.signInWithPassword({email,password});
+        if(result.error)throw result.error;
+        if(state.authMode==='signup'&&!result.data.session){$('#auth-status').textContent='Conta criada! Confira seu e-mail para confirmar o cadastro e depois entre.';}
+        else if(result.data.session){state.session=result.data.session;enterDesktop(result.data.user);}
+      }catch(err){$('#auth-status').textContent=err.message||'Falha na autenticação.';}
+      finally{submit.disabled=false;submit.textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';}
+    });
     $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
@@ -73,6 +94,14 @@
     $('#desktop-search').addEventListener('keydown',e=>{if(e.key==='Enter'){openApp('explorer');$('#start-menu').classList.remove('hidden');$('#start-search').value=e.target.value;$('#start-search').dispatchEvent(new Event('input'));}});
     dbPromise.then(async db=>{state.db=db;if(db){await seedFiles();$('#storage-status').textContent='IndexedDB disponível';}else $('#storage-status').textContent='Armazenamento indisponível';}).catch(()=>notify('Não foi possível iniciar o armazenamento local.'));
     if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+  function enterDesktop(user){
+    state.user=user.user_metadata?.display_name||user.email||'Usuário';
+    localStorage.setItem('doos_user',state.user);
+    $('#welcome-user').textContent=state.user;
+    $('#login').hidden=true;$('#desktop').hidden=false;
+    const status=$('.taskbar-right span');if(status)status.textContent='● Nuvem conectada';
+    startClock();
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
@@ -161,10 +190,55 @@
     const out=$('#term-out',root),input=$('#term-input',root);const write=s=>{out.textContent+=s+'\\n';out.scrollTop=out.scrollHeight;};
     $('#term-form',root).onsubmit=async e=>{e.preventDefault();const raw=input.value.trim();input.value='';write('doos $ '+raw);const [cmd,...args]=raw.split(' ');if(cmd==='help')write('help, date, whoami, clear, ls, mkdir NOME, touch NOME, cat NOME');else if(cmd==='date')write(new Date().toLocaleString('pt-BR'));else if(cmd==='whoami')write(state.user);else if(cmd==='clear')out.textContent='';else if(cmd==='ls')write((await all('files')).map(f=>f.name).join('   ')||'(vazio)');else if(cmd==='mkdir'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'folder',parent:'root',updated:Date.now()});else if(cmd==='touch'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'file',mime:'text/plain',content:'',parent:'root',updated:Date.now()});else if(cmd==='cat'&&args.length){const f=(await all('files')).find(x=>x.name===args.join(' '));write(f?.content??'Arquivo não encontrado ou não textual.');}else if(raw)write('Comando desconhecido. Digite help.');};input.focus();
   }
+  async function cloudRecordId(collection,localId){
+    const bytes=new TextEncoder().encode((state.session?.user?.id||'')+'|'+collection+'|'+String(localId));
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
+    hash[6]=(hash[6]&0x0f)|0x50;hash[8]=(hash[8]&0x3f)|0x80;
+    const hex=[...hash].map(x=>x.toString(16).padStart(2,'0')).join('');
+    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+  }
+  async function syncLocalToCloud(){
+    if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
+    const userId=state.session.user.id, rows=[], skipped=[];
+    for(const item of await all('files')){
+      if(item.blob){skipped.push(item.name);continue;}
+      rows.push({id:await cloudRecordId('files',item.id),owner_id:userId,collection:'files',data:{local_id:String(item.id),payload:item}});
+    }
+    for(const item of await all('tasks'))rows.push({id:await cloudRecordId('tasks',item.id),owner_id:userId,collection:'tasks',data:{local_id:String(item.id),payload:item}});
+    for(const item of await all('meta'))rows.push({id:await cloudRecordId('settings',item.key),owner_id:userId,collection:'settings',data:{local_id:String(item.key),payload:item}});
+    if(rows.length){
+      const {error}=await state.supabase.from('doos_records').upsert(rows,{onConflict:'id'});
+      if(error)throw error;
+    }
+    return {count:rows.length,skipped};
+  }
+  async function restoreCloudToLocal(){
+    if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
+    const {data,error}=await state.supabase.from('doos_records').select('collection,data').eq('owner_id',state.session.user.id);
+    if(error)throw error;
+    let added=0;
+    for(const row of data||[]){
+      const payload=row.data?.payload,localId=row.data?.local_id;
+      if(!payload||localId==null)continue;
+      if(row.collection==='files'||row.collection==='tasks'){
+        const existing=(await all(row.collection)).some(x=>String(x.id)===String(localId));
+        if(!existing){await put(row.collection,payload);added++;}
+      }else if(row.collection==='settings'){
+        const existing=(await all('meta')).some(x=>String(x.key)===String(localId));
+        if(!existing){await put('meta',payload);added++;}
+      }
+    }
+    return {added};
+  }
   function settings(root){
-    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados ficam neste navegador. O perfil de entrada não é autenticação segura.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
+    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento local</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">O envio atualiza sua cópia na nuvem. O download apenas adiciona registros que ainda não existem neste dispositivo; não substitui dados locais. Arquivos binários importados (como imagens e PDFs) ficam fora desta primeira etapa.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados permanecem neste navegador até você escolher enviá-los. O cofre mantém suas credenciais criptografadas localmente.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
     $('#theme',root).value=state.settings.theme;$('#theme',root).onchange=e=>{state.settings.theme=e.target.value;localStorage.setItem('doos_theme',e.target.value);applyTheme();};
-    $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
+    $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;
+    const cloudStatus=$('#cloud-sync-status',root);
+    if(state.session){cloudStatus.textContent='Conectado como '+(state.session.user.email||'usuário Doos')+'. Sincronização manual disponível.';}
+    else{cloudStatus.textContent='Entre na sua conta Doos para usar a nuvem.';}
+    $('#cloud-upload',root).onclick=async()=>{const b=$('#cloud-upload',root);b.disabled=true;cloudStatus.textContent='Enviando dados…';try{const result=await syncLocalToCloud();cloudStatus.textContent=result.count+' registros enviados/atualizados.'+(result.skipped.length?' '+result.skipped.length+' arquivo(s) binário(s) não enviados.':'');notify('Envio para a nuvem concluído.');}catch(err){cloudStatus.textContent='Falha no envio: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};
+    $('#cloud-download',root).onclick=async()=>{const b=$('#cloud-download',root);b.disabled=true;cloudStatus.textContent='Consultando a nuvem…';try{const result=await restoreCloudToLocal();cloudStatus.textContent=result.added+' registros novos adicionados. Os dados locais existentes foram preservados.';notify('Download da nuvem concluído. Feche e reabra os aplicativos para atualizar as listas.');}catch(err){cloudStatus.textContent='Falha no download: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
   }
   function about(root){root.innerHTML='<div class="about"><div class="about-logo">DOOS</div><h2>Doos OS 2.0</h2><p>Desktop web leve, feito com HTML, CSS e JavaScript puro.</p><p>Aplicativos locais • IndexedDB • PWA • Sem dependências externas</p><p class="muted">Não substitui um sistema operacional nativo e não executa programas .exe.</p></div>';}
 
