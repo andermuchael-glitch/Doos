@@ -1,0 +1,13 @@
+{
+  "appId": "br.com.doos.os",
+  "appName": "Doos OS",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "MediaSession": {
+      "foregroundService": "playing"
+    }
+  }
+}
