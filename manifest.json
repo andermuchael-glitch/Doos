@@ -1,18 +1,14 @@
 {
-  "name": "Doos OS Android",
-  "short_name": "Doos",
+  "name": "Doos OS — Sistema Operacional Inteligente",
+  "short_name": "Doos OS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#070b18",
-  "theme_color": "#070b18",
-  "description": "Desktop web leve com apps locais, arquivos, planilhas CSV, PDF, ZIP, cofre criptografado, galeria e música",
+  "background_color": "#071225",
+  "theme_color": "#071225",
+  "description": "Sistema operacional inteligente Doos OS",
   "icons": [
-    {
-      "src": "./icons/doos-192.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any"
-    }
+    {"src": "./icons/doos-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "./icons/doos-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any"}
   ]
 }
