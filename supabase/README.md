@@ -29,4 +29,4 @@ This folder contains the first cloud-backend foundation for Doos OS.
 Use a stable UUID for each record's `id`, and always set `owner_id` to the authenticated user's ID. The app must never trust an owner ID supplied by an unauthenticated client.
 
 ## Current implementation status
-This is the database foundation only. The live app is not yet switched to cloud login or cloud writes. Do not delete browser data. The next implementation stage wires Supabase Auth, per-user sync, offline queue/retry, conflict handling, and a user-triggered import tool for the old local backup.
+The app includes Supabase email/password authentication and a first manual sync for text-based files, tasks, and metadata. In Settings > Supabase Cloud, choose “Enviar dados deste dispositivo” to upload, or “Baixar dados da nuvem” to add records missing from the current browser. Download never overwrites existing local records. Binary files (images, PDFs, and other blobs), automatic background sync, offline queue/retry, and conflict resolution are not included yet. Keep exporting a local backup before testing.
