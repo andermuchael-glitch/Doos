@@ -457,36 +457,87 @@
   }
 
   function musicApp(root,id){
-    let tracks=[],current=-1,urls=[],shuffle=false,repeat=false;
-    root.innerHTML='<div class="music-player"><div class="music-topline"><div><span class="music-kicker">DOOS SOUND</span><h2>Seu espaço musical</h2><p>Uma experiência de áudio local</p></div><label class="music-add">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*" multiple hidden></label></div><section class="music-hero"><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="music-now"><span class="music-kicker">TOCANDO AGORA</span><h3 id="music-title">Nenhuma faixa selecionada</h3><p id="music-subtitle">Adicione músicas do seu dispositivo para começar</p><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">BIBLIOTECA</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><button id="music-clear" class="music-clear">Limpar lista</button></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Sua biblioteca está vazia</strong><span>Adicione arquivos MP3, WAV, OGG ou outros formatos de áudio.</span></div></div></section><p class="music-privacy">🔒 Reprodução local • Seus arquivos de áudio não são enviados para a nuvem.</p><audio id="music-audio" preload="metadata"></audio></div>';
-    const audio=$('#music-audio',root),list=$('#music-list',root),seek=$('#music-seek',root);
+    let tracks=[],current=-1,shuffle=false,repeat=false,loading=false;
+    const MAX_TRACK_SIZE=50*1024*1024;
+    root.innerHTML='<div class="music-player"><div class="music-topline"><div><span class="music-kicker">DOOS SOUND</span><h2>Sua biblioteca musical</h2><p>Suas músicas na nuvem, em qualquer dispositivo</p></div><label class="music-add">＋ Enviar músicas<input id="music-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label></div><p id="music-cloud-status" class="muted">Conectando à biblioteca privada… Limite de 50 MB por música.</p><section class="music-hero"><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="music-now"><span class="music-kicker">TOCANDO AGORA</span><h3 id="music-title">Nenhuma faixa selecionada</h3><p id="music-subtitle">Envie músicas para sua biblioteca na nuvem</p><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">BIBLIOTECA NA NUVEM</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><button id="music-refresh" class="music-clear">↻ Atualizar</button></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Carregando biblioteca…</strong></div></div></section><p class="music-privacy">🔒 Arquivos privados: somente sua conta pode listar, ouvir ou excluir suas músicas.</p><audio id="music-audio" preload="metadata"></audio></div>';
+    const audio=$('#music-audio',root),list=$('#music-list',root),seek=$('#music-seek',root),status=$('#music-cloud-status',root);
     const fmt=value=>{if(!Number.isFinite(value))return '0:00';const n=Math.max(0,Math.floor(value));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
-    function cleanup(){audio.pause();urls.forEach(URL.revokeObjectURL);urls=[];}
+    function cleanup(){audio.pause();audio.removeAttribute('src');audio.load();}
     state.windows.get(id).cleanup=cleanup;
     function draw(){
       list.replaceChildren();
       $('#music-count',root).textContent=tracks.length+' '+(tracks.length===1?'música':'músicas');
-      if(!tracks.length){const empty=document.createElement('div');empty.className='music-empty';empty.innerHTML='♫<strong>Sua biblioteca está vazia</strong><span>Adicione arquivos de áudio para começar.</span>';list.append(empty);return;}
-      tracks.forEach((t,i)=>{const b=document.createElement('button');b.className='music-track'+(i===current?' active':'');const num=document.createElement('span');num.className='music-track-num';num.textContent=i===current&& !audio.paused?'♫':String(i+1).padStart(2,'0');const name=document.createElement('strong');name.textContent=t.name;const tag=document.createElement('small');tag.textContent=i===current?'TOCANDO':'ÁUDIO LOCAL';b.append(num,name,tag);b.onclick=()=>play(i);list.append(b);});
+      if(!tracks.length){const empty=document.createElement('div');empty.className='music-empty';empty.innerHTML='♫<strong>Sua biblioteca está vazia</strong><span>Use “Enviar músicas” para armazenar faixas na sua conta.</span>';list.append(empty);return;}
+      tracks.forEach((t,i)=>{
+        const row=document.createElement('div');row.className='music-track'+(i===current?' active':'');
+        const playButton=document.createElement('button');playButton.type='button';playButton.className='music-track-play';playButton.setAttribute('aria-label','Reproduzir '+t.name);
+        const num=document.createElement('span');num.className='music-track-num';num.textContent=i===current&&!audio.paused?'♫':String(i+1).padStart(2,'0');
+        const name=document.createElement('strong');name.textContent=t.name;
+        const tag=document.createElement('small');tag.textContent=i===current?'TOCANDO':'NUVEM • '+(t.size_bytes/1048576).toFixed(1)+' MB';
+        playButton.append(num,name,tag);playButton.onclick=()=>play(i);
+        const remove=document.createElement('button');remove.type='button';remove.className='music-clear';remove.textContent='Excluir';remove.setAttribute('aria-label','Excluir '+t.name);remove.onclick=()=>removeTrack(t);
+        row.append(playButton,remove);list.append(row);
+      });
     }
-    function play(index){
-      if(!tracks.length)return notify('Adicione músicas primeiro.');
-      current=(index+tracks.length)%tracks.length;audio.src=tracks[current].url;audio.load();
+    async function play(index){
+      if(!tracks.length)return notify('Sua biblioteca está vazia.');
+      current=(index+tracks.length)%tracks.length;
+      status.textContent='Preparando reprodução segura…';
+      const {data,error}=await state.supabase.storage.from('doos-music').createSignedUrl(tracks[current].storage_path,3600);
+      if(error){status.textContent='Não foi possível abrir a faixa.';return notify(error.message);}
+      audio.src=data.signedUrl;audio.load();
       $('#music-title',root).textContent=tracks[current].name.replace(/\\.[^.]+$/,'');
-      $('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • Biblioteca local';
-      $('#music-art',root).classList.add('playing');audio.play().catch(()=>notify('O navegador bloqueou a reprodução. Toque em reproduzir.'));
+      $('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • Biblioteca na nuvem';
+      $('#music-art',root).classList.add('playing');
+      audio.play().then(()=>{status.textContent='Biblioteca conectada • reprodução pela nuvem';}).catch(()=>notify('O navegador bloqueou a reprodução. Toque em reproduzir.'));
       draw();
     }
-    $('#music-files',root).onchange=e=>{
-      for(const file of e.target.files){if(!file.type.startsWith('audio/'))continue;const url=URL.createObjectURL(file);urls.push(url);tracks.push({name:file.name,url});}
-      if(current<0&&tracks.length)play(0);else draw();e.target.value='';
+    async function loadTracks(){
+      if(!state.supabase||!state.session){status.textContent='Entre na sua conta Doos para acessar sua biblioteca na nuvem.';tracks=[];draw();return;}
+      status.textContent='Carregando suas músicas…';
+      const {data,error}=await state.supabase.from('doos_music_tracks').select('*').order('created_at',{ascending:true});
+      if(error){status.textContent='Biblioteca ainda não configurada. Execute supabase/music-library.sql no Supabase.';tracks=[];draw();return;}
+      const playingId=current>=0?tracks[current]?.id:null;
+      tracks=data||[];current=playingId?tracks.findIndex(t=>t.id===playingId):-1;
+      status.textContent='Biblioteca conectada • limite de 50 MB por música';
+      draw();
+    }
+    $('#music-files',root).onchange=async e=>{
+      const files=[...e.target.files];e.target.value='';
+      if(!files.length||loading)return;
+      if(!state.supabase||!state.session)return notify('Entre na sua conta Doos para enviar músicas.');
+      loading=true;let sent=0,failed=0;
+      for(const file of files){
+        if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name)){failed++;continue;}
+        if(file.size===0||file.size>MAX_TRACK_SIZE){notify(file.name+' ignorada: limite de 50 MB por música.');failed++;continue;}
+        const trackId=crypto.randomUUID(),ext=(file.name.match(/\.([a-z0-9]{2,5})$/i)||[])[1]||'audio';
+        const path=state.session.user.id+'/'+trackId+'.'+ext.toLowerCase();
+        status.textContent='Enviando '+file.name+' ('+(sent+1)+' de '+files.length+')…';
+        const {error:uploadError}=await state.supabase.storage.from('doos-music').upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
+        if(uploadError){failed++;notify('Falha ao enviar '+file.name+': '+uploadError.message);continue;}
+        const {error:rowError}=await state.supabase.from('doos_music_tracks').insert({id:trackId,owner_id:state.session.user.id,name:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size,storage_path:path});
+        if(rowError){await state.supabase.storage.from('doos-music').remove([path]);failed++;notify('Falha ao salvar '+file.name+': '+rowError.message);continue;}
+        sent++;
+      }
+      loading=false;await loadTracks();
+      if(sent)notify(sent+' música(s) enviada(s) para a nuvem.');
+      if(failed)status.textContent+=' • '+failed+' arquivo(s) não enviado(s)';
     };
+    async function removeTrack(track){
+      if(!confirm('Excluir “'+track.name+'” da biblioteca na nuvem? Essa ação também remove o arquivo do servidor.'))return;
+      const {error:storageError}=await state.supabase.storage.from('doos-music').remove([track.storage_path]);
+      if(storageError)return notify('Não foi possível excluir o arquivo: '+storageError.message);
+      const {error}=await state.supabase.from('doos_music_tracks').delete().eq('id',track.id);
+      if(error)return notify('Arquivo removido, mas não foi possível atualizar a lista: '+error.message);
+      if(current>=0&&tracks[current]?.id===track.id){audio.pause();audio.removeAttribute('src');audio.load();current=-1;$('#music-title',root).textContent='Nenhuma faixa selecionada';$('#music-subtitle',root).textContent='Escolha outra música da biblioteca';}
+      await loadTracks();notify('Música excluída da nuvem.');
+    }
     $('#music-play',root).onclick=()=>{if(!tracks.length)return notify('Adicione músicas primeiro.');if(audio.paused){if(current<0)play(0);else audio.play().catch(()=>notify('Não foi possível iniciar a reprodução.'));}else audio.pause();};
-    $('#music-prev',root).onclick=()=>{if(audio.currentTime>3)audio.currentTime=0;else play(current-1);};
+    $('#music-prev',root).onclick=()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);};
     $('#music-next',root).onclick=()=>nextTrack();
     $('#music-shuffle',root).onclick=()=>{shuffle=!shuffle;$('#music-shuffle',root).classList.toggle('enabled',shuffle);};
     $('#music-repeat',root).onclick=()=>{repeat=!repeat;$('#music-repeat',root).classList.toggle('enabled',repeat);};
-    $('#music-clear',root).onclick=()=>{if(!tracks.length)return;if(!confirm('Limpar a lista de reprodução?'))return;audio.pause();audio.removeAttribute('src');tracks=[];current=-1;draw();$('#music-title',root).textContent='Nenhuma faixa selecionada';$('#music-subtitle',root).textContent='Adicione músicas do seu dispositivo';$('#music-art',root).classList.remove('playing');seek.value=0;};
+    $('#music-refresh',root).onclick=loadTracks;
     function nextTrack(){if(!tracks.length)return;if(shuffle&&tracks.length>1){let n=current;while(n===current)n=Math.floor(Math.random()*tracks.length);play(n);}else if(current<tracks.length-1)play(current+1);else if(repeat)play(0);else{audio.pause();audio.currentTime=0;}}
     audio.onended=()=>{if(repeat)audio.currentTime=0;else nextTrack();};
     audio.onplay=()=>{$('#music-play',root).textContent='Ⅱ';$('#music-art',root).classList.add('playing');draw();};
@@ -495,8 +546,7 @@
     audio.onloadedmetadata=()=>{$('#music-duration',root).textContent=fmt(audio.duration);};
     seek.oninput=()=>{if(audio.duration)audio.currentTime=(Number(seek.value)/1000)*audio.duration;};
     $('#music-volume',root).oninput=e=>{audio.volume=Number(e.target.value);};
-    audio.volume=.85;
-    draw();
+    audio.volume=.85;draw();loadTracks();
   }
   async function notificationsApp(root){
     let items=await readMeta('notification-items',[]);
