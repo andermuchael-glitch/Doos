@@ -102,6 +102,9 @@
         }
       };
     }
+    if(!window.supabase?.createClient){
+      await new Promise(resolve=>{const started=Date.now();const timer=setInterval(()=>{if(window.supabase?.createClient||Date.now()-started>5000){clearInterval(timer);resolve();}},100);});
+    }
     const cfg=window.DOOS_SUPABASE_CONFIG;
     if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
       try{
