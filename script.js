@@ -73,6 +73,25 @@
       $('#login').hidden=false;
       if(message) $('#auth-status').textContent=message;
     };
+    if(!Storage.prototype.__doosOriginalSetItem){
+      Storage.prototype.__doosOriginalSetItem=Storage.prototype.setItem;
+      const nativeSet=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        nativeSet.call(this,key,value);
+        if(this===window.localStorage&&!String(key).startsWith('sb-')&&!String(key).includes('auth-token')&&key!=='__doos_cloud_state_updated'){
+          nativeSet.call(this,'__doos_cloud_state_updated',String(Date.now()));
+          scheduleCloudSync();
+        }
+      };
+      const nativeRemove=Storage.prototype.removeItem;
+      Storage.prototype.removeItem=function(key){
+        nativeRemove.call(this,key);
+        if(this===window.localStorage&&!String(key).startsWith('sb-')&&!String(key).includes('auth-token')&&key!=='__doos_cloud_state_updated'){
+          nativeSet.call(this,'__doos_cloud_state_updated',String(Date.now()));
+          scheduleCloudSync();
+        }
+      };
+    }
     const cfg=window.DOOS_SUPABASE_CONFIG;
     if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
       try{
@@ -296,14 +315,16 @@
     const browserState={};
     for(let i=0;i<localStorage.length;i++){
       const key=localStorage.key(i);
-      if(!key||key.startsWith('sb-')||key.includes('auth-token'))continue;
+      if(!key||key.startsWith('sb-')||key.includes('auth-token')||key==='__doos_cloud_state_updated')continue;
       browserState[key]=localStorage.getItem(key);
     }
-    rows.push({id:await cloudRecordId('settings','__local_storage__'),owner_id:userId,collection:'settings',data:{local_id:'__local_storage__',payload:{key:'__local_storage__',value:browserState,updated:Date.now()}}});
+    const browserStateUpdated=Date.now();
+    rows.push({id:await cloudRecordId('settings','__local_storage__'),owner_id:userId,collection:'settings',data:{local_id:'__local_storage__',payload:{key:'__local_storage__',value:browserState,updated:browserStateUpdated}}});
     for(let i=0;i<rows.length;i+=100){
       const {error}=await state.supabase.from('doos_records').upsert(rows.slice(i,i+100),{onConflict:'id'});
       if(error)throw error;
     }
+    Storage.prototype.__doosOriginalSetItem.call(localStorage,'__doos_cloud_state_updated',String(browserStateUpdated));
     return {count:rows.length};
   }
   async function restoreCloudToLocal(){
@@ -325,10 +346,15 @@
         const payload=row.data?.payload;
         if(!payload)continue;
         if(localId==='__local_storage__'&&collection==='meta'){
-          const values=payload.value||{};
-          for(const [key,value] of Object.entries(values)){
-            if(key.startsWith('sb-')||key.includes('auth-token'))continue;
-            if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);
+          const cloudTime=Date.parse(row.updated_at||0)||0;
+          const localTime=Number(localStorage.getItem('__doos_cloud_state_updated')||0);
+          if(cloudTime>localTime){
+            const values=payload.value||{};
+            for(const [key,value] of Object.entries(values)){
+              if(key.startsWith('sb-')||key.includes('auth-token')||key==='__doos_cloud_state_updated')continue;
+              if(localStorage.getItem(key)!==value)Storage.prototype.__doosOriginalSetItem.call(localStorage,key,value);
+            }
+            Storage.prototype.__doosOriginalSetItem.call(localStorage,'__doos_cloud_state_updated',String(cloudTime));
           }
           continue;
         }
@@ -357,8 +383,8 @@
     if(cloudSyncRunning||!state.session||!state.supabase){cloudSyncAgain=true;return;}
     cloudSyncRunning=true;cloudSyncAgain=false;
     try{
-      await syncLocalToCloud();
       await restoreCloudToLocal();
+      await syncLocalToCloud();
       const status=$('#cloud-sync-status');
       if(status)status.textContent='☁️ Sincronizado automaticamente • '+new Date().toLocaleTimeString('pt-BR');
     }catch(err){
