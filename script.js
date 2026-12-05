@@ -4,31 +4,27 @@
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', supabase:null, session:null, authMode:'login', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
-  let doosActiveMediaAudio=null,doosMediaActionReady=false;
+  let doosActiveMediaAudio=null,doosMediaActionReady=false,doosActiveMediaNext=()=>{},doosActiveMediaPrevious=()=>{};
   function bindDoosMediaSession(audio,meta,next=()=>{},previous=()=>{}){
     if(!window.Capacitor?.isNativePlatform?.()||!window.DoosNative?.MediaSession)return;
     const media=window.DoosNative.MediaSession;
-    const update=async(state)=>{
-      try{await media.setMetadata({title:meta(),artist:'Doos OS',album:'Doos Sound'});await media.setPlaybackState({playbackState:state});}catch(e){console.warn('Doos media session:',e);}
-    };
-    audio.addEventListener('play',()=>{doosActiveMediaAudio=audio;update('playing');registerDoosMediaActions(media,next,previous);});
+    const update=async(playbackState)=>{try{await media.setMetadata({title:meta(),artist:'Doos OS',album:'Doos Sound'});await media.setPlaybackState({playbackState});}catch(e){console.warn('Doos media session:',e);}};
+    audio.addEventListener('play',()=>{doosActiveMediaAudio=audio;doosActiveMediaNext=next;doosActiveMediaPrevious=previous;update('playing');registerDoosMediaActions(media);});
     audio.addEventListener('pause',()=>{if(doosActiveMediaAudio===audio)update('paused');});
-    audio.addEventListener('timeupdate',()=>{if(doosActiveMediaAudio===audio&&Number.isFinite(audio.duration)&&audio.duration>0){media.setPositionState({duration:audio.duration,position:audio.currentTime,playbackRate:1}).catch(()=>{});}});
+    audio.addEventListener('timeupdate',()=>{if(doosActiveMediaAudio===audio&&Number.isFinite(audio.duration)&&audio.duration>0)media.setPositionState({duration:audio.duration,position:audio.currentTime,playbackRate:1}).catch(()=>{});});
     audio.addEventListener('ended',()=>{if(doosActiveMediaAudio===audio)update('paused');});
   }
-  function registerDoosMediaActions(media,next,previous){
+  function registerDoosMediaActions(media){
     if(doosMediaActionReady)return;doosMediaActionReady=true;
     media.setActionHandler({action:'play'},()=>doosActiveMediaAudio?.play().catch(()=>{})).catch(()=>{});
     media.setActionHandler({action:'pause'},()=>doosActiveMediaAudio?.pause()).catch(()=>{});
-    media.setActionHandler({action:'stop'},()=>{doosActiveMediaAudio?.pause();if(doosActiveMediaAudio){doosActiveMediaAudio.removeAttribute('src');doosActiveMediaAudio.load();}}).catch(()=>{});
-    media.setActionHandler({action:'nexttrack'},()=>{if(doosActiveMediaAudio)next();}).catch(()=>{});
-    media.setActionHandler({action:'previoustrack'},()=>{if(doosActiveMediaAudio)previous();}).catch(()=>{});
+    media.setActionHandler({action:'stop'},()=>{if(doosActiveMediaAudio){doosActiveMediaAudio.pause();doosActiveMediaAudio.removeAttribute('src');doosActiveMediaAudio.load();}}).catch(()=>{});
+    media.setActionHandler({action:'nexttrack'},()=>doosActiveMediaNext()).catch(()=>{});
+    media.setActionHandler({action:'previoustrack'},()=>doosActiveMediaPrevious()).catch(()=>{});
   }
   function clearDoosMediaSession(audio){
-    if(doosActiveMediaAudio!==audio)return;
-    doosActiveMediaAudio=null;
-    const media=window.DoosNative?.MediaSession;
-    if(media)media.setPlaybackState({playbackState:'none'}).catch(()=>{});
+    if(doosActiveMediaAudio!==audio)return;doosActiveMediaAudio=null;doosActiveMediaNext=()=>{};doosActiveMediaPrevious=()=>{};
+    const media=window.DoosNative?.MediaSession;if(media)media.setPlaybackState({playbackState:'none'}).catch(()=>{});
   }
   const apps = {
     explorer:{title:'Arquivos',icon:'📁',w:760,h:520},
@@ -951,23 +947,63 @@
     const host=document.getElementById('desktop-widgets');if(!host||host.dataset.ready)return;host.dataset.ready='1';
     const defaults=[{id:'clock',title:'Relógio',x:0,y:0},{id:'weather',title:'Clima',x:1,y:0},{id:'calendar',title:'Calendário',x:2,y:0}];
     let layout=JSON.parse(localStorage.getItem('doos_widget_layout')||'null')||defaults;
+    const weatherCode=code=>({0:'Céu limpo',1:'Predominantemente limpo',2:'Parcialmente nublado',3:'Nublado',45:'Nevoeiro',48:'Nevoeiro com geada',51:'Garoa leve',53:'Garoa',55:'Garoa intensa',61:'Chuva fraca',63:'Chuva',65:'Chuva forte',71:'Neve fraca',73:'Neve',75:'Neve forte',80:'Pancadas fracas',81:'Pancadas',82:'Pancadas fortes',95:'Trovoadas',96:'Trovoadas com granizo',99:'Trovoadas fortes'}[code]||'Condição variável');
     host.innerHTML='<div class="widget-actions"><button id="widget-add">＋ Widgets</button><button id="widget-reset">Restaurar posição</button></div><div class="widget-grid" id="widget-grid"></div>';
     const grid=host.querySelector('#widget-grid');
     function save(){localStorage.setItem('doos_widget_layout',JSON.stringify(layout));}
-    function render(){grid.innerHTML='';layout.forEach((w,index)=>{const el=document.createElement('article');el.className='desktop-widget';el.dataset.widget=w.id;el.style.setProperty('--wx',w.x||0);el.style.setProperty('--wy',w.y||0);let body='';
-      if(w.id==='clock')body='<div class="widget-clock" id="widget-time">--:--</div><div class="widget-date" id="widget-date"></div>';
-      if(w.id==='weather')body='<div class="weather-temp" id="widget-temp">--°</div><div id="widget-weather-label">Informe uma cidade</div><form class="weather-form"><input placeholder="Cidade" aria-label="Cidade"><button>Buscar</button></form>';
-      if(w.id==='calendar')body='<div class="widget-date" id="widget-month"></div><div class="widget-calendar" id="widget-days"></div>';
-      el.innerHTML='<header draggable="true"><strong>'+w.title+'</strong><button data-remove="'+index+'" aria-label="Remover widget">×</button></header><div class="widget-content">'+body+'</div>';grid.append(el);
-      el.querySelector('[data-remove]').onclick=()=>{layout.splice(index,1);save();render();};
-      const head=el.querySelector('header');head.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',String(index)));el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();const from=Number(e.dataTransfer.getData('text/plain'));const to=layout.findIndex(x=>x.id===w.id);if(from!==to&&from>=0){const [item]=layout.splice(from,1);layout.splice(to,0,item);layout.forEach((x,i)=>{x.x=i%3;x.y=Math.floor(i/3);});save();render();}});
-      if(w.id==='weather')el.querySelector('form').onsubmit=async e=>{e.preventDefault();const city=e.target.querySelector('input').value.trim();if(!city)return;try{const g=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=pt&format=json').then(r=>r.json());if(!g.results?.length)throw Error('Cidade não encontrada');const p=g.results[0],v=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.latitude+'&longitude='+p.longitude+'&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto').then(r=>r.json());el.querySelector('#widget-temp').textContent=Math.round(v.current.temperature_2m)+'°C';el.querySelector('#widget-weather-label').textContent=p.name+' • Máx '+Math.round(v.daily.temperature_2m_max[0])+'° / Mín '+Math.round(v.daily.temperature_2m_min[0])+'°';localStorage.setItem('doos_weather_city',city);}catch(err){notify(err.message||'Falha ao consultar clima.');}};
-    });tickWidgets();}
-    function tickWidgets(){const now=new Date();const t=host.querySelector('#widget-time');if(t)t.textContent=now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});const d=host.querySelector('#widget-date');if(d)d.textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});const m=host.querySelector('#widget-month');if(m)m.textContent=now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});const days=host.querySelector('#widget-days');if(days){const first=new Date(now.getFullYear(),now.getMonth(),1).getDay(),count=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();days.innerHTML=Array.from({length:first},()=>'<i></i>').concat(Array.from({length:count},(_,i)=>'<span class="'+(i+1===now.getDate()?'today':'')+'">'+(i+1)+'</span>')).join('');}}
-    host.querySelector('#widget-add').onclick=()=>{const id=prompt('Widget: clock (relógio), weather (clima) ou calendar (calendário)');if(!['clock','weather','calendar'].includes(id))return; if(layout.some(x=>x.id===id)){notify('Esse widget já está na área de trabalho.');return;}layout.push({id,title:{clock:'Relógio',weather:'Clima',calendar:'Calendário'}[id],x:layout.length%3,y:Math.floor(layout.length/3)});save();render();};
+    async function getCoords(){
+      if(window.DoosNative?.isNative?.()&&window.DoosNative.Geolocation){const p=await window.DoosNative.Geolocation.getCurrentPosition({enableHighAccuracy:false,timeout:12000});return {latitude:p.coords.latitude,longitude:p.coords.longitude};}
+      return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(Error('Localização não disponível neste aparelho.'));navigator.geolocation.getCurrentPosition(p=>resolve({latitude:p.coords.latitude,longitude:p.coords.longitude}),e=>reject(Error(e.code===1?'Permita o acesso à localização nas configurações do aparelho.':'Não foi possível obter sua localização.')),{enableHighAccuracy:false,timeout:12000,maximumAge:600000});});
+    }
+    async function showWeather(el,latitude,longitude,label){
+      const temp=el.querySelector('#widget-temp'),desc=el.querySelector('#widget-weather-label'),forecast=el.querySelector('#widget-forecast');
+      temp.textContent='…';desc.textContent='Consultando previsão…';
+      try{
+        const url='https://api.open-meteo.com/v1/forecast?latitude='+latitude+'&longitude='+longitude+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto';
+        const v=await fetch(url).then(r=>{if(!r.ok)throw Error('Serviço de previsão indisponível.');return r.json();});
+        temp.textContent=Math.round(v.current.temperature_2m)+'°C';
+        desc.textContent=label+' • '+weatherCode(v.current.weather_code)+' • Sensação '+Math.round(v.current.apparent_temperature)+'°C';
+        forecast.innerHTML=v.daily.time.map((day,i)=>'<div><span>'+new Date(day+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','')+'</span><strong>'+Math.round(v.daily.temperature_2m_max[i])+'° / '+Math.round(v.daily.temperature_2m_min[i])+'°</strong></div>').join('');
+        el.querySelector('#widget-weather-details').textContent='Umidade '+Math.round(v.current.relative_humidity_2m)+'% • Vento '+Math.round(v.current.wind_speed_10m)+' km/h';
+        localStorage.setItem('doos_weather_coords',JSON.stringify({latitude,longitude,label}));
+      }catch(err){desc.textContent=err.message||'Falha ao consultar previsão.';temp.textContent='--°';}
+    }
+    async function searchCity(el,city){
+      if(!city?.trim())return;
+      try{const g=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city.trim())+'&count=1&language=pt&format=json').then(r=>r.json());if(!g.results?.length)throw Error('Cidade não encontrada.');const p=g.results[0];localStorage.setItem('doos_weather_city',city.trim());await showWeather(el,p.latitude,p.longitude,[p.name,p.admin1].filter(Boolean).join(' • '));}
+      catch(err){el.querySelector('#widget-weather-label').textContent=err.message||'Falha ao localizar cidade.';}
+    }
+    function render(){
+      grid.innerHTML='';
+      layout.forEach((w,index)=>{
+        const el=document.createElement('article');el.className='desktop-widget';el.dataset.widget=w.id;el.style.setProperty('--wx',w.x||0);el.style.setProperty('--wy',w.y||0);
+        let body='';
+        if(w.id==='clock')body='<div class="widget-clock" id="widget-time">--:--</div><div class="widget-date" id="widget-date"></div>';
+        if(w.id==='weather')body='<div class="weather-temp" id="widget-temp">--°</div><div id="widget-weather-label">Busque uma cidade ou use sua localização</div><div id="widget-weather-details" class="muted"></div><div id="widget-forecast" class="widget-forecast"></div><form class="weather-form"><input placeholder="Digite uma cidade" aria-label="Cidade"><button>Buscar</button></form><button type="button" class="widget-location" id="widget-location">◎ Usar minha localização</button>';
+        if(w.id==='calendar')body='<div class="widget-date" id="widget-month"></div><div class="widget-calendar" id="widget-days"></div>';
+        el.innerHTML='<header draggable="true"><strong>'+w.title+'</strong><button data-remove="'+index+'" aria-label="Remover widget">×</button></header><div class="widget-content">'+body+'</div>';grid.append(el);
+        el.querySelector('[data-remove]').onclick=()=>{layout.splice(index,1);save();render();};
+        const head=el.querySelector('header');head.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',String(index)));el.addEventListener('dragover',e=>e.preventDefault());el.addEventListener('drop',e=>{e.preventDefault();const from=Number(e.dataTransfer.getData('text/plain'));const to=layout.findIndex(x=>x.id===w.id);if(from!==to&&from>=0){const [item]=layout.splice(from,1);layout.splice(to,0,item);layout.forEach((x,i)=>{x.x=i%3;x.y=Math.floor(i/3);});save();render();}});
+        if(w.id==='weather'){
+          el.querySelector('form').onsubmit=e=>{e.preventDefault();searchCity(el,e.target.querySelector('input').value);};
+          el.querySelector('#widget-location').onclick=async()=>{try{const p=await getCoords();await showWeather(el,p.latitude,p.longitude,'Minha localização');}catch(err){notify(err.message);}};
+          const saved=JSON.parse(localStorage.getItem('doos_weather_coords')||'null');
+          if(saved)showWeather(el,saved.latitude,saved.longitude,saved.label||'Local salvo');
+          else{const city=localStorage.getItem('doos_weather_city');if(city)searchCity(el,city);}
+        }
+      });
+      tickWidgets();
+    }
+    function tickWidgets(){
+      const now=new Date(),t=host.querySelector('#widget-time'),d=host.querySelector('#widget-date'),m=host.querySelector('#widget-month'),days=host.querySelector('#widget-days');
+      if(t)t.textContent=now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      if(d)d.textContent=now.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'});
+      if(m)m.textContent=now.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+      if(days){const first=new Date(now.getFullYear(),now.getMonth(),1).getDay(),count=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();days.innerHTML=Array.from({length:first},()=>'<i></i>').concat(Array.from({length:count},(_,i)=>'<span class="'+(i+1===now.getDate()?'today':'')+'">'+(i+1)+'</span>')).join('');}
+    }
+    host.querySelector('#widget-add').onclick=()=>{const id=prompt('Widget: clock (relógio), weather (clima) ou calendar (calendário)');if(!['clock','weather','calendar'].includes(id))return;if(layout.some(x=>x.id===id)){notify('Esse widget já está na área de trabalho.');return;}layout.push({id,title:{clock:'Relógio',weather:'Clima',calendar:'Calendário'}[id],x:layout.length%3,y:Math.floor(layout.length/3)});save();render();};
     host.querySelector('#widget-reset').onclick=()=>{layout=defaults.map(x=>({...x}));save();render();};
-    render();const city=localStorage.getItem('doos_weather_city');if(city){const input=host.querySelector('.weather-form input');if(input){input.value=city;host.querySelector('.weather-form button').click();}}
-    clearInterval(initDesktopWidgets.timer);initDesktopWidgets.timer=setInterval(tickWidgets,1000);
+    render();clearInterval(initDesktopWidgets.timer);initDesktopWidgets.timer=setInterval(tickWidgets,1000);
   }
 
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
