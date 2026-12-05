@@ -3,7 +3,7 @@
   'use strict';
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
-  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
+  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', supabase:null, session:null, authMode:'login', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
   const apps = {
     explorer:{title:'Arquivos',icon:'📁',w:760,h:520},
     notepad:{title:'Bloco de notas',icon:'📝',w:650,h:480},
@@ -57,7 +57,28 @@
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(reduce) document.body.classList.add('reduce-motion');
     setTimeout(()=>{$('#boot').hidden=true;$('#login').hidden=false;},350);
-    $('#login-form').addEventListener('submit',e=>{e.preventDefault();state.user=$('#login-name').value.trim()||'Usuário';localStorage.setItem('doos_user',state.user);$('#welcome-user').textContent=state.user;$('#login').hidden=true;$('#desktop').hidden=false;startClock();});
+    const cfg=window.DOOS_SUPABASE_CONFIG;
+    if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
+      state.supabase=window.supabase.createClient(cfg.url,cfg.anonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+      state.supabase.auth.getSession().then(({data})=>{if(data.session){state.session=data.session;enterDesktop(data.session.user);}});
+      state.supabase.auth.onAuthStateChange((_event,session)=>{state.session=session;if(session)enterDesktop(session.user);});
+    }else{$('#auth-status').textContent='Serviço de autenticação indisponível. Verifique a conexão.';}
+    $('#auth-mode-toggle').addEventListener('click',()=>{state.authMode=state.authMode==='login'?'signup':'login';$('#auth-mode-toggle').textContent=state.authMode==='login'?'Criar conta':'Já tenho conta';$('#login-form button.primary').textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';$('#login-password').autocomplete=state.authMode==='login'?'current-password':'new-password';$('#auth-status').textContent=state.authMode==='login'?'Entre com sua conta Doos.':'Crie sua conta para sincronizar seus dados.';});
+    $('#login-form').addEventListener('submit',async e=>{
+      e.preventDefault();
+      if(!state.supabase){$('#auth-status').textContent='Não foi possível conectar ao Supabase. Verifique sua internet.';return;}
+      const email=$('#login-email').value.trim(),password=$('#login-password').value,name=$('#login-name').value.trim()||email.split('@')[0];
+      const submit=$('#login-form button.primary');submit.disabled=true;submit.textContent='Conectando…';$('#auth-status').textContent='Autenticando com segurança…';
+      try{
+        let result;
+        if(state.authMode==='signup')result=await state.supabase.auth.signUp({email,password,options:{data:{display_name:name}}});
+        else result=await state.supabase.auth.signInWithPassword({email,password});
+        if(result.error)throw result.error;
+        if(state.authMode==='signup'&&!result.data.session){$('#auth-status').textContent='Conta criada! Confira seu e-mail para confirmar o cadastro e depois entre.';}
+        else if(result.data.session){state.session=result.data.session;enterDesktop(result.data.user);}
+      }catch(err){$('#auth-status').textContent=err.message||'Falha na autenticação.';}
+      finally{submit.disabled=false;submit.textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';}
+    });
     $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
@@ -73,6 +94,14 @@
     $('#desktop-search').addEventListener('keydown',e=>{if(e.key==='Enter'){openApp('explorer');$('#start-menu').classList.remove('hidden');$('#start-search').value=e.target.value;$('#start-search').dispatchEvent(new Event('input'));}});
     dbPromise.then(async db=>{state.db=db;if(db){await seedFiles();$('#storage-status').textContent='IndexedDB disponível';}else $('#storage-status').textContent='Armazenamento indisponível';}).catch(()=>notify('Não foi possível iniciar o armazenamento local.'));
     if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  }
+  function enterDesktop(user){
+    state.user=user.user_metadata?.display_name||user.email||'Usuário';
+    localStorage.setItem('doos_user',state.user);
+    $('#welcome-user').textContent=state.user;
+    $('#login').hidden=true;$('#desktop').hidden=false;
+    const status=$('.taskbar-right span');if(status)status.textContent='● Nuvem conectada';
+    startClock();
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
