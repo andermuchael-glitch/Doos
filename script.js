@@ -71,7 +71,7 @@
             autoRefreshToken:true,
             detectSessionInUrl:true,
             storage:window.localStorage,
-            storageKey:'doos-os-auth-v1'
+            storageKey:'sb-kfswzojecivrlmqonexo-auth-token'
           }
         });
         let authReady=false;
