@@ -157,15 +157,27 @@
             setTimeout(()=>showLogin('Sessão encerrada. Entre novamente quando quiser.'),0);
           }
         });
-        const {data,error}=await state.supabase.auth.getSession();
-        if(error) throw error;
+        // A restauração da sessão pode ficar pendente em WebViews/PWAs.
+        // Não bloqueie a tela de login por causa dessa consulta.
+        const restorePromise=state.supabase.auth.getSession();
+        const restoreResult=await Promise.race([
+          restorePromise.then(value=>({kind:'result',value})),
+          new Promise(resolve=>setTimeout(()=>resolve({kind:'timeout'}),6500))
+        ]);
         authReady=true;
-        if(data.session){
-          finishBoot();
-          state.session=data.session;
-          enterDesktop(data.session.user);
+        if(restoreResult.kind==='result'){
+          const {data,error}=restoreResult.value;
+          if(error) console.warn('Não foi possível restaurar sessão:',error);
+          if(data?.session){
+            finishBoot();
+            state.session=data.session;
+            enterDesktop(data.session.user);
+          }else{
+            showLogin('Entre com sua conta Doos.');
+          }
         }else{
-          showLogin('Entre com sua conta Doos.');
+          console.warn('Restauração da sessão excedeu o tempo limite; liberando login.');
+          showLogin('A sessão anterior demorou para carregar. Entre novamente.');
         }
       }catch(err){
         console.error('Falha ao restaurar sessão Doos:',err);
