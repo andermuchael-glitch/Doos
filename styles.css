@@ -606,3 +606,28 @@ button:active{transform:scale(.985)}
 .bible-loading,.bible-error{padding:30px;text-align:center;color:#60728e}.bible-error button{display:block;margin:12px auto;background:#4e63d9;color:white}
 .bible-credit{font-size:10px;line-height:1.5;color:#71819a;max-height:36px;overflow:auto}
 @media(max-width:700px){.bible-app{grid-template-columns:115px minmax(0,1fr)}.bible-sidebar{padding:10px 6px;gap:8px}.bible-brand{padding:4px}.bible-brand>span{font-size:22px}.bible-brand strong{font-size:12px}.bible-brand small{display:none}.bible-book-search{font-size:11px;padding:7px}.bible-testaments{grid-template-columns:1fr}.bible-testaments button{padding:6px 2px}.bible-book{font-size:11px;padding:7px 4px}.bible-book small{display:none}.bible-reader{padding:12px 9px;gap:9px}.bible-toolbar{align-items:flex-start;flex-direction:column}.bible-toolbar h2{font-size:20px}.bible-tools{width:100%;flex-wrap:wrap}.bible-tools select{flex:1;max-width:none}.bible-chapter-nav{font-size:10px}.bible-chapter-nav button{padding:7px 5px}.bible-chapter-nav select{padding:6px}.bible-verses{padding:8px}.bible-verse{gap:5px}.bible-verse sup{min-width:15px}}
+
+
+/* Doos OS — splash e login em tema escuro premium */
+#boot.boot,
+#login.login-screen {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(0, 190, 255, .16) 0%, transparent 34%),
+    radial-gradient(ellipse at 18% 72%, rgba(105, 42, 255, .12) 0%, transparent 38%),
+    radial-gradient(ellipse at 84% 24%, rgba(0, 110, 210, .13) 0%, transparent 36%),
+    linear-gradient(145deg, #050914 0%, #081329 48%, #030611 100%) !important;
+  color: #eef5ff !important;
+}
+#boot.boot p {
+  color: #a9bad4 !important;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, .5);
+}
+#boot .brand-mark,
+#boot .boot-wordmark {
+  filter: drop-shadow(0 0 22px rgba(20, 174, 255, .24));
+}
+#login.login-screen .login-card {
+  background: rgba(12, 22, 42, .94);
+  border-color: rgba(87, 205, 255, .22);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .42), 0 0 50px rgba(30, 150, 255, .08);
+}
