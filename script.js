@@ -139,11 +139,9 @@
             persistSession:true,
             autoRefreshToken:true,
             detectSessionInUrl:true,
-            storage:(window.DoosNative?.isNative?.()&&window.DoosNative.Preferences?{
-              getItem:async key=>{try{return (await window.DoosNative.Preferences.get({key})).value??null;}catch{return window.localStorage.getItem(key);}},
-              setItem:async(key,value)=>{try{await window.DoosNative.Preferences.set({key,value});}catch{window.localStorage.setItem(key,value);}},
-              removeItem:async key=>{try{await window.DoosNative.Preferences.remove({key});}catch{window.localStorage.removeItem(key);}}
-            }:window.localStorage),
+            // O WebView Android mantém localStorage entre inicializações; usar o storage
+            // padrão evita travamentos do login por adaptadores nativos assíncronos.
+            storage:window.localStorage,
             storageKey:'sb-kfswzojecivrlmqonexo-auth-token'
           }
         });
@@ -186,7 +184,13 @@
       try{
         let result;
         if(state.authMode==='signup')result=await state.supabase.auth.signUp({email,password,options:{data:{display_name:name}}});
-        else result=await state.supabase.auth.signInWithPassword({email,password});
+        else {
+          const loginRequest=state.supabase.auth.signInWithPassword({email,password});
+          result=await Promise.race([
+            loginRequest,
+            new Promise((_,reject)=>setTimeout(()=>reject(new Error('A conexão com o serviço de login demorou demais. Verifique a internet e tente novamente.')),20000))
+          ]);
+        }
         if(result.error)throw result.error;
         if(state.authMode==='signup'&&!result.data.session){$('#auth-status').textContent='Conta criada! Confira seu e-mail para confirmar o cadastro e depois entre.';}
         else if(result.data.session){state.session=result.data.session;enterDesktop(result.data.user);}
