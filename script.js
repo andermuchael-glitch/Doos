@@ -242,14 +242,10 @@
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
-  function updateTaskbarVisibility(){
-    const hasOpenWindow=[...state.windows.values()].some(w=>!w.closed&&!w.el.hidden);
-    $('.taskbar')?.classList.toggle('apps-open',hasOpenWindow);
-  }
   function openApp(name, opts={}){
     if(!apps[name])return notify('Aplicativo não encontrado.');
     const existing=[...state.windows.values()].find(w=>w.app===name&&!w.closed);
-    if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);updateTaskbarVisibility();return;}
+    if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);return;}
     const id='w'+(++state.seq),meta=apps[name],el=document.createElement('section');
     el.className='window';el.dataset.id=id;el.dataset.app=name;el.style.width=Math.min(meta.w,innerWidth-24)+'px';el.style.height=Math.min(meta.h,innerHeight-90)+'px';
     el.style.left=Math.max(8,Math.round((innerWidth-meta.w)/2)+(state.seq%5)*18)+'px';el.style.top=Math.max(8,Math.round((innerHeight-meta.h-48)/2)+(state.seq%5)*14)+'px';
