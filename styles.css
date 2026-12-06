@@ -709,3 +709,22 @@ button:active{transform:scale(.985)}
 .pdf-library-actions{display:flex;gap:3px}
 .pdf-library-actions button{font-size:9px!important;padding:5px 6px!important;white-space:nowrap}
 @media(max-width:680px){.pdf-library{grid-column:1/-1;max-height:130px}.pdf-library-item{padding:5px}.pdf-library-info strong{font-size:9px}}
+
+/* Bíblia — modo de leitura em tela cheia */
+.bible-fullscreen-btn{background:#17243b!important;color:#fff!important;border:1px solid #53698a!important;border-radius:9px!important;padding:8px 11px!important;font-size:11px!important;white-space:nowrap}
+.bible-fullscreen-btn:hover{background:#30496c!important}
+.bible-app.is-reading-fullscreen{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;min-height:0!important;z-index:2147483000!important;grid-template-columns:minmax(0,1fr)!important;border-radius:0!important;overflow:hidden!important;background:#f5f7fb!important}
+.bible-app.is-reading-fullscreen .bible-sidebar{display:none!important}
+.bible-app.is-reading-fullscreen .bible-reader{width:100%;height:100%;padding:clamp(14px,3vw,42px) clamp(14px,5vw,76px)!important;gap:clamp(10px,2vh,22px)!important}
+.bible-app.is-reading-fullscreen .bible-toolbar{flex-wrap:wrap}
+.bible-app.is-reading-fullscreen .bible-toolbar h2{font-size:clamp(23px,3vw,34px)}
+.bible-app.is-reading-fullscreen .bible-verses{padding:clamp(14px,3vw,38px) clamp(12px,5vw,70px);border-radius:14px}
+.bible-app.is-reading-fullscreen .bible-verse{font-size:clamp(var(--bible-font,19px),1.45vw,27px);line-height:2}
+.bible-app.is-reading-fullscreen .bible-credit{padding-bottom:4px}
+@media(max-width:680px){
+ .bible-tools{flex-wrap:wrap}
+ .bible-fullscreen-btn{padding:7px 9px!important}
+ .bible-app.is-reading-fullscreen .bible-reader{padding:12px!important}
+ .bible-app.is-reading-fullscreen .bible-toolbar{align-items:flex-start}
+ .bible-app.is-reading-fullscreen .bible-tools{justify-content:flex-start}
+}
