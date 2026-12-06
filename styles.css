@@ -678,3 +678,34 @@ button:active{transform:scale(.985)}
 .landing-inline-art{display:block;width:100%;height:auto;overflow:hidden;border-radius:13px}
 .landing-inline-art svg{display:block;width:100%;height:auto;max-width:100%}
 .landing-feature .landing-inline-art{margin-top:auto}
+
+/* Bíblia Doos — temas de leitura e conforto visual */
+.bible-tools{flex-wrap:wrap}
+.bible-tools select{font-size:11px}
+.bible-verses[data-theme="paper"]{background:#fffdf7;color:#29364a;border-color:#e9e1cf}
+.bible-verses[data-theme="sepia"]{background:#f2e6ce;color:#51402c;border-color:#dfc9a4}
+.bible-verses[data-theme="green"]{background:#e8f1e6;color:#2f4738;border-color:#c9ddc9}
+.bible-verses[data-theme="blue"]{background:#e8f1fa;color:#2d4056;border-color:#c8dced}
+.bible-verses[data-theme="dark"]{background:#172131;color:#e4eaf3;border-color:#34445a}
+.bible-verses[data-theme="night"]{background:#080d16;color:#d5dbea;border-color:#222c3d}
+.bible-verse{color:inherit;border-bottom-color:color-mix(in srgb,currentColor 10%,transparent);padding:11px 8px}
+.bible-verse sup{color:#6277c9}
+.bible-verses[data-theme="sepia"] .bible-verse sup{color:#89633b}
+.bible-verses[data-theme="green"] .bible-verse sup{color:#487a5c}
+.bible-verses[data-theme="dark"] .bible-verse sup,.bible-verses[data-theme="night"] .bible-verse sup{color:#8ab6ff}
+.bible-verses[data-spacing="compact"] .bible-verse{line-height:1.55;padding-top:5px;padding-bottom:5px}
+.bible-verses[data-spacing="comfortable"] .bible-verse{line-height:1.9;padding-top:11px;padding-bottom:11px}
+.bible-verses[data-spacing="relaxed"] .bible-verse{line-height:2.15;padding-top:16px;padding-bottom:16px}
+/* Biblioteca PDF sincronizada */
+.pdf-library{display:flex;flex-direction:column;gap:8px;min-height:80px;max-height:230px;overflow:auto;padding-bottom:8px;border-bottom:1px solid #72dfff25}
+.pdf-library-heading{display:flex;align-items:center;justify-content:space-between;color:#cceaff;font-size:11px}
+.pdf-library-heading button{padding:3px 7px!important}
+.pdf-library-list{display:flex;flex-direction:column;gap:6px}
+.pdf-library-list>small{font-size:10px;color:#7894b4;line-height:1.5}
+.pdf-library-item{display:flex;align-items:center;gap:5px;padding:7px;border-radius:8px;background:#12253b;border:1px solid #6bdfff20;min-width:0}
+.pdf-library-info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.pdf-library-info strong{font-size:10px;color:#e5f5ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-library-info small{font-size:9px;color:#84a5c5}
+.pdf-library-actions{display:flex;gap:3px}
+.pdf-library-actions button{font-size:9px!important;padding:5px 6px!important;white-space:nowrap}
+@media(max-width:680px){.pdf-library{grid-column:1/-1;max-height:130px}.pdf-library-item{padding:5px}.pdf-library-info strong{font-size:9px}}
