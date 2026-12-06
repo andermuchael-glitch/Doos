@@ -631,3 +631,25 @@ button:active{transform:scale(.985)}
   border-color: rgba(87, 205, 255, .22);
   box-shadow: 0 24px 80px rgba(0, 0, 0, .42), 0 0 50px rgba(30, 150, 255, .08);
 }
+
+
+/* Splash Doos — animação leve, sem progresso percentual fictício */
+#boot.boot{gap:0;overflow:hidden}
+#boot.boot::before,#boot.boot::after{content:"";position:absolute;pointer-events:none;width:52vw;height:52vw;border-radius:50%;filter:blur(70px);opacity:.13;animation:doos-ambient 9s ease-in-out infinite alternate}
+#boot.boot::before{background:#087dff;top:-32vw;left:-18vw}
+#boot.boot::after{background:#762dff;right:-20vw;bottom:-34vw;animation-delay:-4.5s}
+#boot .boot-orbit{position:relative;display:grid;place-items:center;width:112px;height:112px;margin:0 auto 12px;border-radius:30px;background:rgba(2,10,26,.72);border:1px solid rgba(47,205,255,.35);box-shadow:0 0 45px rgba(0,170,255,.2),inset 0 0 24px rgba(0,130,255,.08)}
+#boot .boot-orbit::before{content:"";position:absolute;inset:-8px;border:1px solid transparent;border-top-color:#27d9ff;border-right-color:#9a4cff;border-radius:36px;animation:doos-orbit 5s linear infinite}
+#boot .boot-orbit .brand-mark{width:76px;height:76px;margin:0;animation:doos-float 3.2s ease-in-out infinite}
+#boot .boot-wordmark{width:min(330px,80vw);margin:8px auto 26px}
+#boot .boot-progress{width:min(340px,82vw);margin:0 auto;padding:15px 18px 12px;border:1px solid rgba(89,177,255,.2);border-radius:16px;background:rgba(4,12,29,.42);backdrop-filter:blur(12px)}
+#boot .boot-progress p{margin:0 0 12px;color:#dbeaff;font-size:14px;letter-spacing:.01em}
+#boot .boot-progress-track{height:5px;overflow:hidden;border-radius:99px;background:rgba(116,151,203,.18)}
+#boot .boot-progress-track span{display:block;width:42%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#05d7f2,#268dff,#a64cff);box-shadow:0 0 16px rgba(25,174,255,.55);animation:doos-loading 1.7s ease-in-out infinite}
+#boot .boot-progress small{display:block;margin-top:10px;color:#7188aa;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+@keyframes doos-loading{0%{transform:translateX(-110%);width:35%}50%{width:58%}100%{transform:translateX(245%);width:35%}}
+@keyframes doos-orbit{to{transform:rotate(360deg)}}
+@keyframes doos-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes doos-ambient{to{transform:translate(9vw,6vh) scale(1.15);opacity:.2}}
+@media(prefers-reduced-motion:reduce){#boot .boot-orbit::before,#boot .boot-orbit .brand-mark,#boot .boot-progress-track span,#boot.boot::before,#boot.boot::after{animation:none!important}}
+@media(max-width:520px){#boot .boot-orbit{width:96px;height:96px;border-radius:26px}#boot .boot-orbit .brand-mark{width:66px;height:66px}#boot .boot-wordmark{margin-bottom:20px}}
