@@ -239,6 +239,7 @@
       const open=e.target.closest('[data-launch-app]');if(open){openApp(open.dataset.launchApp);$('#start-menu').classList.add('hidden');}
     });
     $('#dock-favorites').addEventListener('click',e=>{const b=e.target.closest('[data-dock-app]');if(b)openApp(b.dataset.dockApp);});
+    renderDock();
     $('#start-button').addEventListener('click',()=>{const menu=$('#start-menu');menu.classList.toggle('hidden');if(!menu.classList.contains('hidden')){renderLaunchpad();$('#start-search').focus();}});
     $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{openApp(el.dataset.app);$('#start-menu').classList.add('hidden');}));
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
