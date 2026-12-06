@@ -242,21 +242,25 @@
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
+  function updateTaskbarVisibility(){
+    const hasOpenWindow=[...state.windows.values()].some(w=>!w.closed&&!w.el.hidden);
+    $('.taskbar')?.classList.toggle('apps-open',hasOpenWindow);
+  }
   function openApp(name, opts={}){
     if(!apps[name])return notify('Aplicativo não encontrado.');
     const existing=[...state.windows.values()].find(w=>w.app===name&&!w.closed);
-    if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);return;}
+    if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);updateTaskbarVisibility();return;}
     const id='w'+(++state.seq),meta=apps[name],el=document.createElement('section');
     el.className='window';el.dataset.id=id;el.dataset.app=name;el.style.width=Math.min(meta.w,innerWidth-24)+'px';el.style.height=Math.min(meta.h,innerHeight-90)+'px';
     el.style.left=Math.max(8,Math.round((innerWidth-meta.w)/2)+(state.seq%5)*18)+'px';el.style.top=Math.max(8,Math.round((innerHeight-meta.h-48)/2)+(state.seq%5)*14)+'px';
     el.innerHTML='<header class="window-titlebar"><span>'+meta.icon+' '+meta.title+'</span><nav><button data-action="min" aria-label="Minimizar">−</button><button data-action="max" aria-label="Maximizar">□</button><button data-action="close" aria-label="Fechar">×</button></nav></header><main class="window-body"></main>';
-    $('#window-layer').append(el);state.windows.set(id,{id,app:name,el,closed:false,cleanup:null});addTask(id,meta);focus(id);renderApp(name,$('.window-body',el),id,opts);return id;
+    $('#window-layer').append(el);state.windows.set(id,{id,app:name,el,closed:false,cleanup:null});addTask(id,meta);focus(id);updateTaskbarVisibility();renderApp(name,$('.window-body',el),id,opts);return id;
   }
   function addTask(id,meta){const b=document.createElement('button');b.className='task-button';b.dataset.windowId=id;b.textContent=meta.icon+' '+meta.title;$('#task-list').append(b);}
-  function focus(id){const w=state.windows.get(id);if(!w)return;state.active=id;w.el.hidden=false;w.el.style.zIndex=++state.z;$$('.task-button').forEach(b=>b.classList.toggle('active',b.dataset.windowId===id));}
-  function closeWindow(id){const w=state.windows.get(id);if(!w)return;w.cleanup?.();w.el.remove();state.windows.delete(id);$('[data-window-id="'+id+'"]')?.remove();}
+  function focus(id){const w=state.windows.get(id);if(!w)return;state.active=id;w.el.hidden=false;w.el.style.zIndex=++state.z;$('.task-button').forEach(b=>b.classList.toggle('active',b.dataset.windowId===id));updateTaskbarVisibility();}
+  function closeWindow(id){const w=state.windows.get(id);if(!w)return;w.cleanup?.();w.el.remove();state.windows.delete(id);$('[data-window-id="'+id+'"]')?.remove();updateTaskbarVisibility();}
   function closeAll(){[...state.windows.keys()].forEach(closeWindow);}
-  function minimize(id){const w=state.windows.get(id);if(w)w.el.hidden=true;$$('.task-button').forEach(b=>b.classList.toggle('active',false));}
+  function minimize(id){const w=state.windows.get(id);if(w)w.el.hidden=true;$('.task-button').forEach(b=>b.classList.toggle('active',false));updateTaskbarVisibility();}
   function maximize(id){const w=state.windows.get(id);if(!w)return;if(!w.el.classList.contains('maximized')){w.prev={left:w.el.style.left,top:w.el.style.top,width:w.el.style.width,height:w.el.style.height};w.el.classList.add('maximized');}else{w.el.classList.remove('maximized');Object.assign(w.el.style,w.prev||{});}}
   function dragStart(e){const bar=e.target.closest('.window-titlebar');if(!bar||e.target.closest('button'))return;const el=bar.closest('.window');if(el.classList.contains('maximized'))return;const id=el.dataset.id;focus(id);const x=e.clientX,y=e.clientY,l=el.offsetLeft,t=el.offsetTop;bar.setPointerCapture?.(e.pointerId);const move=ev=>{el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,l+ev.clientX-x))+'px';el.style.top=Math.max(0,Math.min(innerHeight-65,t+ev.clientY-y))+'px';};const stop=()=>{bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);}
   function renderApp(name,root,id,opts){
