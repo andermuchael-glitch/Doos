@@ -1011,19 +1011,35 @@
       ['Gênesis','genesis',50,'AT'],['Êxodo','exodus',40,'AT'],['Levítico','leviticus',27,'AT'],['Números','numbers',36,'AT'],['Deuteronômio','deuteronomy',34,'AT'],['Josué','joshua',24,'AT'],['Juízes','judges',21,'AT'],['Rute','ruth',4,'AT'],['1 Samuel','1-samuel',31,'AT'],['2 Samuel','2-samuel',24,'AT'],['1 Reis','1-kings',22,'AT'],['2 Reis','2-kings',25,'AT'],['1 Crônicas','1-chronicles',29,'AT'],['2 Crônicas','2-chronicles',36,'AT'],['Esdras','ezra',10,'AT'],['Neemias','nehemiah',13,'AT'],['Ester','esther',10,'AT'],['Jó','job',42,'AT'],['Salmos','psalms',150,'AT'],['Provérbios','proverbs',31,'AT'],['Eclesiastes','ecclesiastes',12,'AT'],['Cânticos','song-of-solomon',8,'AT'],['Isaías','isaiah',66,'AT'],['Jeremias','jeremiah',52,'AT'],['Lamentações','lamentations',5,'AT'],['Ezequiel','ezekiel',48,'AT'],['Daniel','daniel',12,'AT'],['Oséias','hosea',14,'AT'],['Joel','joel',3,'AT'],['Amós','amos',9,'AT'],['Obadias','obadiah',1,'AT'],['Jonas','jonah',4,'AT'],['Miquéias','micah',7,'AT'],['Naum','nahum',3,'AT'],['Habacuque','habakkuk',3,'AT'],['Sofonias','zephaniah',3,'AT'],['Ageu','haggai',2,'AT'],['Zacarias','zechariah',14,'AT'],['Malaquias','malachi',4,'AT'],
       ['Mateus','matthew',28,'NT'],['Marcos','mark',16,'NT'],['Lucas','luke',24,'NT'],['João','john',21,'NT'],['Atos','acts',28,'NT'],['Romanos','romans',16,'NT'],['1 Coríntios','1-corinthians',16,'NT'],['2 Coríntios','2-corinthians',13,'NT'],['Gálatas','galatians',6,'NT'],['Efésios','ephesians',6,'NT'],['Filipenses','philippians',4,'NT'],['Colossenses','colossians',4,'NT'],['1 Tessalonicenses','1-thessalonians',5,'NT'],['2 Tessalonicenses','2-thessalonians',3,'NT'],['1 Timóteo','1-timothy',6,'NT'],['2 Timóteo','2-timothy',4,'NT'],['Tito','titus',3,'NT'],['Filemom','philemon',1,'NT'],['Hebreus','hebrews',13,'NT'],['Tiago','james',5,'NT'],['1 Pedro','1-peter',5,'NT'],['2 Pedro','2-peter',3,'NT'],['1 João','1-john',5,'NT'],['2 João','2-john',1,'NT'],['3 João','3-john',1,'NT'],['Judas','jude',1,'NT'],['Apocalipse','revelation',22,'NT']
     ].map(([name,slug,chapters,testament])=>({name,slug,chapters,testament}));
-    const versions=[['bpm','Bíblia Portuguesa Mundial'],['alm1911','Almeida 1911'],['almeida-livre','Bíblia Livre (Almeida 1819)'],['nva','Nova Versão de Acesso Livre'],['onbv','Open Nova Bíblia Viva']];
-    let book=books.find(b=>b.slug==='john'),chapter=3,version=localStorage.getItem('doos_bible_version')||'bpm',font=Number(localStorage.getItem('doos_bible_font')||19),testament='AT',loading=false;
+    let versions=[['bpm','Bíblia Portuguesa Mundial'],['alm1911','Almeida 1911'],['almeida-livre','Bíblia Livre (Almeida 1819)'],['nva','Nova Versão de Acesso Livre'],['onbv','Open Nova Bíblia Viva']];
+    const savedProgress=JSON.parse(localStorage.getItem('doos_bible_progress')||'null');
+    let book=books.find(b=>b.slug===(savedProgress?.slug||'john'))||books.find(b=>b.slug==='john'),chapter=Math.max(1,Math.min(book.chapters,Number(savedProgress?.chapter)||3)),version=localStorage.getItem('doos_bible_version')||savedProgress?.version||'bpm',font=Number(localStorage.getItem('doos_bible_font')||19),testament=book.testament,loading=false,theme=localStorage.getItem('doos_bible_theme')||'paper',spacing=localStorage.getItem('doos_bible_spacing')||'comfortable';
     let favorites=JSON.parse(localStorage.getItem('doos_bible_favorites')||'[]');
     root.innerHTML=`<div class="bible-app">
       <aside class="bible-sidebar"><div class="bible-brand"><span>📖</span><div><strong>Bíblia Doos</strong><small>Leitura e reflexão</small></div></div>
       <input class="bible-book-search" id="bible-book-search" placeholder="Buscar livro...">
       <div class="bible-testaments"><button data-testament="AT" class="active">Antigo</button><button data-testament="NT">Novo</button><button data-testament="FV">Favoritos</button></div>
       <div class="bible-book-list" id="bible-book-list"></div></aside>
-      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button></div></header>
+      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><select id="bible-theme" aria-label="Tema de leitura"><option value="paper">Papel claro</option><option value="sepia">Sépia</option><option value="green">Verde suave</option><option value="blue">Azul suave</option><option value="dark">Escuro</option><option value="night">Noturno</option></select><select id="bible-spacing" aria-label="Espaçamento do texto"><option value="compact">Compacto</option><option value="comfortable">Confortável</option><option value="relaxed">Amplo</option></select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button></div></header>
       <div class="bible-chapter-nav"><button id="bible-prev">← Anterior</button><label>Capítulo <select id="bible-chapter"></select></label><button id="bible-next">Próximo →</button></div>
       <div class="bible-verses" id="bible-verses"><div class="bible-loading">Preparando sua leitura…</div></div><footer class="bible-credit" id="bible-credit">Texto bíblico de versão livre. Créditos da tradução exibidos aqui.</footer></section></div>`;
     const list=root.querySelector('#bible-book-list'),verses=root.querySelector('#bible-verses'),heading=root.querySelector('#bible-heading'),chapterSelect=root.querySelector('#bible-chapter');
     function saveFav(){localStorage.setItem('doos_bible_favorites',JSON.stringify(favorites));}
+    function saveProgress(){localStorage.setItem('doos_bible_progress',JSON.stringify({slug:book.slug,chapter,version,updated:Date.now()}));}
+    function applyReadingStyle(){verses.dataset.theme=theme;verses.dataset.spacing=spacing;applyReadingStyle();root.querySelector('#bible-theme').value=theme;root.querySelector('#bible-spacing').value=spacing;}
+    async function loadVersions(){
+      const select=root.querySelector('#bible-version');
+      try{
+        const response=await fetch('https://api.midvash.com/v1/versions?language=pt-br');
+        if(!response.ok)throw Error('Catálogo indisponível');
+        const payload=await response.json(),catalog=(payload.data||[]).filter(v=>v.slug&&v.name);
+        if(!catalog.length)throw Error('Nenhuma versão disponível');
+        versions=catalog.map(v=>[v.slug,v.shortName||v.name]);
+        if(!versions.some(v=>v[0]===version))version=versions[0][0];
+        select.innerHTML=versions.map(v=>'<option value="'+escapeHTML(v[0])+'">'+escapeHTML(v[1])+'</option>').join('');
+        select.value=version;localStorage.setItem('doos_bible_version',version);saveProgress();
+      }catch(error){console.warn('Catálogo de versões bíblicas:',error);}
+    }
     function drawBooks(){
       const q=root.querySelector('#bible-book-search').value.trim().toLocaleLowerCase('pt-BR');
       const shown=books.filter(b=>(testament==='FV'?favorites.some(f=>f.slug===b.slug):b.testament===testament)&&b.name.toLocaleLowerCase('pt-BR').includes(q));
@@ -1033,7 +1049,7 @@
       if(loading)return;loading=true;verses.innerHTML='<div class="bible-loading">Carregando capítulo…</div>';heading.textContent=book.name+' '+chapter;
       chapterSelect.innerHTML=Array.from({length:book.chapters},(_,i)=>'<option value="'+(i+1)+'" '+(i+1===chapter?'selected':'')+'>'+(i+1)+'</option>').join('');
       try{
-        const res=await fetch('https://api.midvash.com/v1/'+encodeURIComponent(version)+'/'+encodeURIComponent(book.slug)+'/'+chapter);
+        saveProgress();const res=await fetch('https://api.midvash.com/v1/'+encodeURIComponent(version)+'/'+encodeURIComponent(book.slug)+'/'+chapter);
         const body=await res.json();if(!res.ok)throw Error(body.error?.message||'Não foi possível carregar este capítulo.');
         const data=body.data||{},raw=Array.isArray(data.verses)?data.verses:[];
         let rows=raw.map((v,i)=>typeof v==='string'?{number:i+1,text:v}:{number:v.verse||v.number||i+1,text:v.text||v.content||''}).filter(v=>v.text);
@@ -1053,12 +1069,14 @@
     verses.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;const item={slug:book.slug,book:book.name,chapter,verse:Number(b.dataset.fav)};const ix=favorites.findIndex(f=>f.slug===item.slug&&f.chapter===item.chapter&&f.verse===item.verse);if(ix>=0)favorites.splice(ix,1);else favorites.push(item);saveFav();b.textContent=ix>=0?'☆':'★';drawBooks();});
     chapterSelect.onchange=()=>{chapter=Number(chapterSelect.value);loadChapter();};
     root.querySelector('#bible-version').value=versions.some(v=>v[0]===version)?version:'bpm';
-    root.querySelector('#bible-version').onchange=e=>{version=e.target.value;localStorage.setItem('doos_bible_version',version);loadChapter();};
+    root.querySelector('#bible-version').onchange=e=>{version=e.target.value;localStorage.setItem('doos_bible_version',version);saveProgress();loadChapter();};
+    root.querySelector('#bible-theme').onchange=e=>{theme=e.target.value;localStorage.setItem('doos_bible_theme',theme);applyReadingStyle();};
+    root.querySelector('#bible-spacing').onchange=e=>{spacing=e.target.value;localStorage.setItem('doos_bible_spacing',spacing);applyReadingStyle();};
     root.querySelector('#bible-smaller').onclick=()=>{font=Math.max(15,font-1);localStorage.setItem('doos_bible_font',font);verses.style.setProperty('--bible-font',font+'px');};
     root.querySelector('#bible-larger').onclick=()=>{font=Math.min(27,font+1);localStorage.setItem('doos_bible_font',font);verses.style.setProperty('--bible-font',font+'px');};
     root.querySelector('#bible-prev').onclick=()=>{if(chapter>1){chapter--;loadChapter();}else{const i=books.indexOf(book);if(i>0){book=books[i-1];chapter=book.chapters;testament=book.testament;drawBooks();loadChapter();}}};
     root.querySelector('#bible-next').onclick=()=>{if(chapter<book.chapters){chapter++;loadChapter();}else{const i=books.indexOf(book);if(i<books.length-1){book=books[i+1];chapter=1;testament=book.testament;drawBooks();loadChapter();}}};
-    drawBooks();root.querySelector('[data-testament="AT"]').classList.add('active');loadChapter();
+    drawBooks();root.querySelectorAll('[data-testament]').forEach(x=>x.classList.toggle('active',x.dataset.testament===testament));applyReadingStyle();loadVersions().then(()=>loadChapter());
   }
 
   function initDesktopWidgets(){
