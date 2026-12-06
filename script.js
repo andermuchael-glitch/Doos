@@ -146,39 +146,37 @@
           }
         });
         let authReady=false;
+        let initialAuthEventReceived=false;
+        const authInitTimer=setTimeout(()=>{
+          if(!initialAuthEventReceived){
+            authReady=true;
+            showLogin('A sessão anterior não respondeu. Entre novamente.');
+          }
+        },6500);
         state.supabase.auth.onAuthStateChange((event,session)=>{
           state.session=session;
-          // Evita executar operações Supabase enquanto o cliente ainda mantém o lock de autenticação.
+          if(event==='INITIAL_SESSION'){
+            initialAuthEventReceived=true;
+            authReady=true;
+            clearTimeout(authInitTimer);
+            if(session){
+              setTimeout(()=>enterDesktop(session.user),0);
+            }else{
+              setTimeout(()=>showLogin('Entre com sua conta Doos.'),0);
+            }
+            return;
+          }
           if(session){
-            if(event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED'){
+            if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){
               setTimeout(()=>enterDesktop(session.user),0);
             }
           }else if(authReady&&event==='SIGNED_OUT'){
             setTimeout(()=>showLogin('Sessão encerrada. Entre novamente quando quiser.'),0);
           }
         });
-        // A restauração da sessão pode ficar pendente em WebViews/PWAs.
-        // Não bloqueie a tela de login por causa dessa consulta.
-        const restorePromise=state.supabase.auth.getSession();
-        const restoreResult=await Promise.race([
-          restorePromise.then(value=>({kind:'result',value})),
-          new Promise(resolve=>setTimeout(()=>resolve({kind:'timeout'}),6500))
-        ]);
-        authReady=true;
-        if(restoreResult.kind==='result'){
-          const {data,error}=restoreResult.value;
-          if(error) console.warn('Não foi possível restaurar sessão:',error);
-          if(data?.session){
-            finishBoot();
-            state.session=data.session;
-            enterDesktop(data.session.user);
-          }else{
-            showLogin('Entre com sua conta Doos.');
-          }
-        }else{
-          console.warn('Restauração da sessão excedeu o tempo limite; liberando login.');
-          showLogin('A sessão anterior demorou para carregar. Entre novamente.');
-        }
+        // Não chamar getSession() aqui: em alguns WebViews a operação pode ficar
+        // aguardando o lock interno do Supabase e bloquear o login subsequente.
+        // O evento INITIAL_SESSION já entrega a sessão restaurada.
       }catch(err){
         console.error('Falha ao restaurar sessão Doos:',err);
         showLogin('Não foi possível restaurar sua sessão. Verifique a conexão e entre novamente.');
