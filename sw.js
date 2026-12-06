@@ -1,5 +1,5 @@
-const CACHE='doos-os-v36';
-const CORE=['./','./index.html','./styles.css?v=21','./script.js?v=34','./manifest.json?v=7','./native-bridge.bundle.js','./icons/doos-192.svg','./icons/doos-512.svg','./icons/doos-logo.svg'];
+const CACHE='doos-os-v37';
+const CORE=['./','./index.html','./styles.css?v=22','./script.js?v=35','./manifest.json?v=7','./native-bridge.bundle.js','./icons/doos-192.svg','./icons/doos-512.svg','./icons/doos-logo.svg','./icons/doos-player.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
