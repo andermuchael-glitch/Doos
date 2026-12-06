@@ -5,10 +5,10 @@
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
   const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', supabase:null, session:null, authMode:'login', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
   let doosActiveMediaAudio=null,doosMediaActionReady=false,doosActiveMediaNext=()=>{},doosActiveMediaPrevious=()=>{};
-  function bindDoosMediaSession(audio,meta,next=()=>{},previous=()=>{}){
+  function bindDoosMediaSession(audio,meta,next=()=>{},previous=()=>{},details={}){
     if(!window.Capacitor?.isNativePlatform?.()||!window.DoosNative?.MediaSession)return;
     const media=window.DoosNative.MediaSession;
-    const update=async(playbackState)=>{try{await media.setMetadata({title:meta(),artist:'Doos OS',album:'Doos Sound'});await media.setPlaybackState({playbackState});}catch(e){console.warn('Doos media session:',e);}};
+    const update=async(playbackState)=>{try{await media.setMetadata({title:meta(),artist:details.artist||'Doos OS',album:details.album||'Doos Sound',artwork:[{src:'https://andermuchael-glitch.github.io/Doos/icons/doos-player.png',sizes:'512x512',type:'image/png'}]});await media.setPlaybackState({playbackState});}catch(e){console.warn('Doos media session:',e);}};
     audio.addEventListener('play',()=>{doosActiveMediaAudio=audio;doosActiveMediaNext=next;doosActiveMediaPrevious=previous;update('playing');registerDoosMediaActions(media);});
     audio.addEventListener('pause',()=>{if(doosActiveMediaAudio===audio)update('paused');});
     audio.addEventListener('timeupdate',()=>{if(doosActiveMediaAudio===audio&&Number.isFinite(audio.duration)&&audio.duration>0)media.setPositionState({duration:audio.duration,position:audio.currentTime,playbackRate:1}).catch(()=>{});});
@@ -139,7 +139,11 @@
             persistSession:true,
             autoRefreshToken:true,
             detectSessionInUrl:true,
-            storage:window.localStorage,
+            storage:(window.DoosNative?.isNative?.()&&window.DoosNative.Preferences?{
+              getItem:async key=>{try{return (await window.DoosNative.Preferences.get({key})).value??null;}catch{return window.localStorage.getItem(key);}},
+              setItem:async(key,value)=>{try{await window.DoosNative.Preferences.set({key,value});}catch{window.localStorage.setItem(key,value);}},
+              removeItem:async key=>{try{await window.DoosNative.Preferences.remove({key});}catch{window.localStorage.removeItem(key);}}
+            }:window.localStorage),
             storageKey:'sb-kfswzojecivrlmqonexo-auth-token'
           }
         });
@@ -200,6 +204,8 @@
     if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('./sw.js').catch(()=>{});
   }
   function enterDesktop(user){
+    if(state.desktopUserId===user.id&&!$('#desktop').hidden)return;
+    state.desktopUserId=user.id;
     state.user=user.user_metadata?.display_name||user.email||'Usuário';
     localStorage.setItem('doos_user',state.user);
     $('#welcome-user').textContent=state.user;
@@ -614,7 +620,7 @@
       <p class="radio-footnote">Ranking por popularidade de cliques no diretório Radio Browser. A disponibilidade depende da transmissão de cada emissora e da conexão com a internet.</p>
     </div>`;
     const audio=$('#radio-audio',root),list=$('#radio-list',root);
-    bindDoosMediaSession(audio,()=>active?.name||'Rádio Brasil');
+    bindDoosMediaSession(audio,()=>active?.name||'Rádio Brasil',()=>{},()=>{},{artist:'Doos OS • Rádio Brasil',album:'Doos Sound • Ao vivo'});
     function saveFav(){localStorage.setItem('doos_radio_favorites',JSON.stringify([...favorites]));}
     function category(st){const tags=(st.tags||'').toLowerCase();if(/sertanejo|country/.test(tags))return 'Sertanejo';if(/gospel|religious|christian/.test(tags))return 'Gospel';if(/rock/.test(tags))return 'Rock';if(/news|noticia|journal/.test(tags))return 'Notícias';if(/pop|hits/.test(tags))return 'Pop';return (st.tags||'Brasil').split(',')[0]||'Brasil';}
     function filtered(){return stations.filter(st=>{const hay=[st.name,st.state,st.tags].join(' ').toLowerCase();const match=!query||hay.includes(query.toLowerCase());const fav=filter!=='Favoritas'||favorites.has(st.stationuuid);const cat=['Pop','Sertanejo','Gospel','Rock','Notícias'].includes(filter)?category(st)===filter:true;return match&&fav&&cat;});}
@@ -666,7 +672,7 @@
     const MAX_TRACK_SIZE=50*1024*1024;
     root.innerHTML='<div class="music-player"><div class="music-topline"><div><span class="music-kicker">DOOS SOUND</span><h2>Sua biblioteca musical</h2><p>Suas músicas na nuvem, em qualquer dispositivo</p></div><label class="music-add">＋ Enviar músicas<input id="music-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label></div><p id="music-cloud-status" class="muted">Conectando à biblioteca privada… Limite de 50 MB por música.</p><section class="music-hero"><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="music-now"><span class="music-kicker">TOCANDO AGORA</span><h3 id="music-title">Nenhuma faixa selecionada</h3><p id="music-subtitle">Envie músicas para sua biblioteca na nuvem</p><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">BIBLIOTECA NA NUVEM</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><button id="music-refresh" class="music-clear">↻ Atualizar</button></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Carregando biblioteca…</strong></div></div></section><p class="music-privacy">🔒 Arquivos privados: somente sua conta pode listar, ouvir ou excluir suas músicas.</p><audio id="music-audio" preload="metadata"></audio></div>';
     const audio=$('#music-audio',root),list=$('#music-list',root),seek=$('#music-seek',root),status=$('#music-cloud-status',root);
-    bindDoosMediaSession(audio,()=>tracks[current]?.name||'Doos Sound',()=>nextTrack(),()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);});
+    bindDoosMediaSession(audio,()=>tracks[current]?.name||'Doos Sound',()=>nextTrack(),()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);},{artist:'Doos OS • Biblioteca musical',album:'Doos Sound'});
     const fmt=value=>{if(!Number.isFinite(value))return '0:00';const n=Math.max(0,Math.floor(value));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
     function cleanup(){audio.pause();audio.removeAttribute('src');audio.load();clearDoosMediaSession(audio);}
     state.windows.get(id).cleanup=cleanup;
