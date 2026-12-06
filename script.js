@@ -1026,7 +1026,7 @@
     const list=root.querySelector('#bible-book-list'),verses=root.querySelector('#bible-verses'),heading=root.querySelector('#bible-heading'),chapterSelect=root.querySelector('#bible-chapter');
     function saveFav(){localStorage.setItem('doos_bible_favorites',JSON.stringify(favorites));}
     function saveProgress(){localStorage.setItem('doos_bible_progress',JSON.stringify({slug:book.slug,chapter,version,updated:Date.now()}));}
-    function applyReadingStyle(){verses.dataset.theme=theme;verses.dataset.spacing=spacing;applyReadingStyle();root.querySelector('#bible-theme').value=theme;root.querySelector('#bible-spacing').value=spacing;}
+    function applyReadingStyle(){verses.dataset.theme=theme;verses.dataset.spacing=spacing;verses.style.setProperty('--bible-font',font+'px');root.querySelector('#bible-theme').value=theme;root.querySelector('#bible-spacing').value=spacing;}
     async function loadVersions(){
       const select=root.querySelector('#bible-version');
       try{
