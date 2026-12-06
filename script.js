@@ -208,10 +208,38 @@
       }catch(err){$('#auth-status').textContent=err.message||'Falha na autenticação.';}
       finally{submit.disabled=false;submit.textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';}
     });
-    $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
+    // O Launchpad é renderizado ao abrir o menu.
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
-    $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
+    let launchpadCategory='all';
+    const launchpadGroups={productivity:['explorer','notepad','tasks','calendar','contacts','spreadsheet','pdf','office','office-doc','office-slides','calculator'],media:['music','radio','bible','gallery','games'],system:['browser','terminal','settings','processes','downloads','zip','diagnostics','appstore','vault','notifications','about','doosai']};
+    const defaultFavorites=['explorer','browser','notepad','tasks','music'];
+    const getFavorites=()=>{try{return JSON.parse(localStorage.getItem('doos_favorite_apps')||'null')||defaultFavorites;}catch{return defaultFavorites;}};
+    const setFavorites=list=>localStorage.setItem('doos_favorite_apps',JSON.stringify([...new Set(list)].filter(k=>apps[k])));
+    function renderLaunchpad(){
+      const query=$('#start-search').value.trim().toLocaleLowerCase('pt-BR'),favorites=getFavorites(),host=$('#launchpad-apps');
+      const entries=Object.entries(apps).filter(([key,meta])=>{
+        const matches=(!query||(meta.title+' '+key).toLocaleLowerCase('pt-BR').includes(query));
+        const group=launchpadGroups[launchpadCategory];
+        return matches&&(launchpadCategory==='all'||(launchpadCategory==='favorites'?favorites.includes(key):group?.includes(key)));
+      }).sort((a,b)=>a[1].title.localeCompare(b[1].title,'pt-BR'));
+      host.innerHTML=entries.map(([key,meta])=>'<div class="launchpad-item"><button class="launchpad-open" data-launch-app="'+key+'"><span>'+meta.icon+'</span><strong>'+meta.title+'</strong></button><button class="launchpad-pin '+(favorites.includes(key)?'pinned':'')+'" data-pin-app="'+key+'" aria-label="'+(favorites.includes(key)?'Remover dos favoritos':'Adicionar aos favoritos')+'" title="'+(favorites.includes(key)?'Remover dos favoritos':'Adicionar aos favoritos')+'">★</button></div>').join('')||'<p class="launchpad-empty">Nenhum aplicativo encontrado.</p>';
+      $('#launchpad-categories').querySelectorAll('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category===launchpadCategory));
+      renderDock();
+    }
+    function renderDock(){
+      const host=$('#dock-favorites');if(!host)return;
+      host.innerHTML=getFavorites().slice(0,6).map(key=>'<button class="dock-app" data-dock-app="'+key+'" title="'+apps[key].title+'" aria-label="Abrir '+apps[key].title+'">'+apps[key].icon+'</button>').join('');
+    }
+    $('#start-search').addEventListener('input',renderLaunchpad);
+    $('#launchpad-categories').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(!b)return;launchpadCategory=b.dataset.category;renderLaunchpad();});
+    $('#launchpad-apps').addEventListener('click',e=>{
+      const pin=e.target.closest('[data-pin-app]');
+      if(pin){const key=pin.dataset.pinApp,list=getFavorites();setFavorites(list.includes(key)?list.filter(x=>x!==key):[...list,key]);renderLaunchpad();return;}
+      const open=e.target.closest('[data-launch-app]');if(open){openApp(open.dataset.launchApp);$('#start-menu').classList.add('hidden');}
+    });
+    $('#dock-favorites').addEventListener('click',e=>{const b=e.target.closest('[data-dock-app]');if(b)openApp(b.dataset.dockApp);});
+    $('#start-button').addEventListener('click',()=>{const menu=$('#start-menu');menu.classList.toggle('hidden');if(!menu.classList.contains('hidden')){renderLaunchpad();$('#start-search').focus();}});
     $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{openApp(el.dataset.app);$('#start-menu').classList.add('hidden');}));
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
     $('#power-button').addEventListener('click',async()=>{if(!confirm('Sair da sua conta Doos neste dispositivo?'))return;try{if(state.supabase)await state.supabase.auth.signOut();}catch(err){notify('Não foi possível encerrar a sessão: '+err.message);return;}state.session=null;closeAll();$('#desktop').hidden=true;$('#login').hidden=false;$('#auth-status').textContent='Sessão encerrada. Entre novamente quando quiser.';});
