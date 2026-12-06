@@ -153,10 +153,10 @@
           // Evita executar operações Supabase enquanto o cliente ainda mantém o lock de autenticação.
           if(session){
             if(event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED'){
-              queueMicrotask(()=>enterDesktop(session.user));
+              setTimeout(()=>enterDesktop(session.user),0);
             }
           }else if(authReady&&event==='SIGNED_OUT'){
-            queueMicrotask(()=>showLogin('Sessão encerrada. Entre novamente quando quiser.'));
+            setTimeout(()=>showLogin('Sessão encerrada. Entre novamente quando quiser.'),0);
           }
         });
         const {data,error}=await state.supabase.auth.getSession();
