@@ -1013,31 +1013,31 @@
     ].map(([name,slug,chapters,testament])=>({name,slug,chapters,testament}));
     let versions=[['bpm','Bíblia Portuguesa Mundial'],['alm1911','Almeida 1911'],['almeida-livre','Bíblia Livre (Almeida 1819)'],['nva','Nova Versão de Acesso Livre'],['onbv','Open Nova Bíblia Viva']];
     const savedProgress=JSON.parse(localStorage.getItem('doos_bible_progress')||'null');
-    let book=books.find(b=>b.slug===(savedProgress?.slug||'john'))||books.find(b=>b.slug==='john'),chapter=Math.max(1,Math.min(book.chapters,Number(savedProgress?.chapter)||3)),version=localStorage.getItem('doos_bible_version')||savedProgress?.version||'bpm',font=Number(localStorage.getItem('doos_bible_font')||19),testament=book.testament,loading=false,theme=localStorage.getItem('doos_bible_theme')||'paper',spacing=localStorage.getItem('doos_bible_spacing')||'comfortable';
+    let language=localStorage.getItem('doos_bible_language')||'pt-br',book=books.find(b=>b.slug===(savedProgress?.slug||'john'))||books.find(b=>b.slug==='john'),chapter=Math.max(1,Math.min(book.chapters,Number(savedProgress?.chapter)||3)),version=localStorage.getItem('doos_bible_version_'+(localStorage.getItem('doos_bible_language')||'pt-br'))||savedProgress?.version||'bpm',font=Number(localStorage.getItem('doos_bible_font')||19),testament=book.testament,loading=false,theme=localStorage.getItem('doos_bible_theme')||'paper',spacing=localStorage.getItem('doos_bible_spacing')||'comfortable';
     let favorites=JSON.parse(localStorage.getItem('doos_bible_favorites')||'[]');
     root.innerHTML=`<div class="bible-app">
       <aside class="bible-sidebar"><div class="bible-brand"><span>📖</span><div><strong>Bíblia Doos</strong><small>Leitura e reflexão</small></div></div>
       <input class="bible-book-search" id="bible-book-search" placeholder="Buscar livro...">
       <div class="bible-testaments"><button data-testament="AT" class="active">Antigo</button><button data-testament="NT">Novo</button><button data-testament="FV">Favoritos</button></div>
       <div class="bible-book-list" id="bible-book-list"></div></aside>
-      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><select id="bible-theme" aria-label="Tema de leitura"><option value="paper">Papel claro</option><option value="sepia">Sépia</option><option value="green">Verde suave</option><option value="blue">Azul suave</option><option value="dark">Escuro</option><option value="night">Noturno</option></select><select id="bible-spacing" aria-label="Espaçamento do texto"><option value="compact">Compacto</option><option value="comfortable">Confortável</option><option value="relaxed">Amplo</option></select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button></div></header>
+      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-language" aria-label="Idioma da Bíblia"><option value="pt-br">Português</option><option value="es">Español</option><option value="en">English</option></select><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><select id="bible-theme" aria-label="Tema de leitura"><option value="paper">Papel claro</option><option value="sepia">Sépia</option><option value="green">Verde suave</option><option value="blue">Azul suave</option><option value="dark">Escuro</option><option value="night">Noturno</option></select><select id="bible-spacing" aria-label="Espaçamento do texto"><option value="compact">Compacto</option><option value="comfortable">Confortável</option><option value="relaxed">Amplo</option></select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button></div></header>
       <div class="bible-chapter-nav"><button id="bible-prev">← Anterior</button><label>Capítulo <select id="bible-chapter"></select></label><button id="bible-next">Próximo →</button></div>
       <div class="bible-verses" id="bible-verses"><div class="bible-loading">Preparando sua leitura…</div></div><footer class="bible-credit" id="bible-credit">Texto bíblico de versão livre. Créditos da tradução exibidos aqui.</footer></section></div>`;
     const list=root.querySelector('#bible-book-list'),verses=root.querySelector('#bible-verses'),heading=root.querySelector('#bible-heading'),chapterSelect=root.querySelector('#bible-chapter');
     function saveFav(){localStorage.setItem('doos_bible_favorites',JSON.stringify(favorites));}
-    function saveProgress(){localStorage.setItem('doos_bible_progress',JSON.stringify({slug:book.slug,chapter,version,updated:Date.now()}));}
+    function saveProgress(){localStorage.setItem('doos_bible_progress',JSON.stringify({slug:book.slug,chapter,version,language,updated:Date.now()}));}
     function applyReadingStyle(){verses.dataset.theme=theme;verses.dataset.spacing=spacing;verses.style.setProperty('--bible-font',font+'px');root.querySelector('#bible-theme').value=theme;root.querySelector('#bible-spacing').value=spacing;}
     async function loadVersions(){
       const select=root.querySelector('#bible-version');
       try{
-        const response=await fetch('https://api.midvash.com/v1/versions?language=pt-br');
+        const response=await fetch('https://api.midvash.com/v1/versions?language='+encodeURIComponent(language));
         if(!response.ok)throw Error('Catálogo indisponível');
         const payload=await response.json(),catalog=(payload.data||[]).filter(v=>v.slug&&v.name);
         if(!catalog.length)throw Error('Nenhuma versão disponível');
         versions=catalog.map(v=>[v.slug,v.shortName||v.name]);
-        if(!versions.some(v=>v[0]===version))version=versions[0][0];
+        const preferred=language==='es'?'rvr1909':language==='en'?'kjv':'bpm';if(!versions.some(v=>v[0]===version))version=versions.some(v=>v[0]===preferred)?preferred:versions[0][0];
         select.innerHTML=versions.map(v=>'<option value="'+escapeHTML(v[0])+'">'+escapeHTML(v[1])+'</option>').join('');
-        select.value=version;localStorage.setItem('doos_bible_version',version);saveProgress();
+        select.value=version;localStorage.setItem('doos_bible_version_'+language,version);localStorage.setItem('doos_bible_version',version);saveProgress();
       }catch(error){console.warn('Catálogo de versões bíblicas:',error);}
     }
     function drawBooks(){
@@ -1068,8 +1068,9 @@
     root.querySelectorAll('[data-testament]').forEach(b=>b.onclick=()=>{testament=b.dataset.testament;root.querySelectorAll('[data-testament]').forEach(x=>x.classList.toggle('active',x===b));drawBooks();if(testament!=='FV'&&book.testament!==testament)selectBook(books.find(x=>x.testament===testament).slug);});
     verses.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;const item={slug:book.slug,book:book.name,chapter,verse:Number(b.dataset.fav)};const ix=favorites.findIndex(f=>f.slug===item.slug&&f.chapter===item.chapter&&f.verse===item.verse);if(ix>=0)favorites.splice(ix,1);else favorites.push(item);saveFav();b.textContent=ix>=0?'☆':'★';drawBooks();});
     chapterSelect.onchange=()=>{chapter=Number(chapterSelect.value);loadChapter();};
-    root.querySelector('#bible-version').value=versions.some(v=>v[0]===version)?version:'bpm';
-    root.querySelector('#bible-version').onchange=e=>{version=e.target.value;localStorage.setItem('doos_bible_version',version);saveProgress();loadChapter();};
+    root.querySelector('#bible-language').value=language;root.querySelector('#bible-version').value=version;
+    root.querySelector('#bible-language').onchange=async e=>{language=e.target.value;localStorage.setItem('doos_bible_language',language);version=localStorage.getItem('doos_bible_version_'+language)||(language==='es'?'rvr1909':language==='en'?'kjv':'bpm');await loadVersions();loadChapter();};
+    root.querySelector('#bible-version').onchange=e=>{version=e.target.value;localStorage.setItem('doos_bible_version_'+language,version);localStorage.setItem('doos_bible_version',version);saveProgress();loadChapter();};
     root.querySelector('#bible-theme').onchange=e=>{theme=e.target.value;localStorage.setItem('doos_bible_theme',theme);applyReadingStyle();};
     root.querySelector('#bible-spacing').onchange=e=>{spacing=e.target.value;localStorage.setItem('doos_bible_spacing',spacing);applyReadingStyle();};
     root.querySelector('#bible-smaller').onclick=()=>{font=Math.max(15,font-1);localStorage.setItem('doos_bible_font',font);verses.style.setProperty('--bible-font',font+'px');};
