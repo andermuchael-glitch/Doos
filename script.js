@@ -1096,5 +1096,9 @@
 
   async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
   async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);if(Array.isArray(data.meta)){for(const m of await all('meta'))await del('meta',m.key);for(const m of data.meta)await put('meta',m);}notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
-  document.addEventListener('DOMContentLoaded',boot);
+  document.addEventListener('DOMContentLoaded',()=>{
+    const landing=$('#landing'),bootScreen=$('#boot');
+    const enter=()=>{if(landing)landing.hidden=true;if(bootScreen)bootScreen.hidden=false;boot();};
+    ['#enter-doos','#enter-doos-top','#enter-doos-bottom'].forEach(sel=>{const button=$(sel);if(button)button.addEventListener('click',enter);});
+  });
 })();
