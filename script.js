@@ -1020,7 +1020,7 @@
       <input class="bible-book-search" id="bible-book-search" placeholder="Buscar livro...">
       <div class="bible-testaments"><button data-testament="AT" class="active">Antigo</button><button data-testament="NT">Novo</button><button data-testament="FV">Favoritos</button></div>
       <div class="bible-book-list" id="bible-book-list"></div></aside>
-      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-language" aria-label="Idioma da Bíblia"><option value="pt-br">Português</option><option value="es">Español</option><option value="en">English</option></select><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><select id="bible-theme" aria-label="Tema de leitura"><option value="paper">Papel claro</option><option value="sepia">Sépia</option><option value="green">Verde suave</option><option value="blue">Azul suave</option><option value="dark">Escuro</option><option value="night">Noturno</option></select><select id="bible-spacing" aria-label="Espaçamento do texto"><option value="compact">Compacto</option><option value="comfortable">Confortável</option><option value="relaxed">Amplo</option></select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button></div></header>
+      <section class="bible-reader"><header class="bible-toolbar"><div><span class="bible-kicker">SUA LEITURA</span><h2 id="bible-heading">João 3</h2></div><div class="bible-tools"><select id="bible-language" aria-label="Idioma da Bíblia"><option value="pt-br">Português</option><option value="es">Español</option><option value="en">English</option></select><select id="bible-version" aria-label="Versão bíblica">${versions.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select><select id="bible-theme" aria-label="Tema de leitura"><option value="paper">Papel claro</option><option value="sepia">Sépia</option><option value="green">Verde suave</option><option value="blue">Azul suave</option><option value="dark">Escuro</option><option value="night">Noturno</option></select><select id="bible-spacing" aria-label="Espaçamento do texto"><option value="compact">Compacto</option><option value="comfortable">Confortável</option><option value="relaxed">Amplo</option></select><button id="bible-smaller" title="Diminuir texto">A−</button><button id="bible-larger" title="Aumentar texto">A+</button><button id="bible-fullscreen" class="bible-fullscreen-btn" type="button" title="Abrir leitura em tela cheia" aria-label="Abrir leitura em tela cheia">⛶ Tela cheia</button></div></header>
       <div class="bible-chapter-nav"><button id="bible-prev">← Anterior</button><label>Capítulo <select id="bible-chapter"></select></label><button id="bible-next">Próximo →</button></div>
       <div class="bible-verses" id="bible-verses"><div class="bible-loading">Preparando sua leitura…</div></div><footer class="bible-credit" id="bible-credit">Texto bíblico de versão livre. Créditos da tradução exibidos aqui.</footer></section></div>`;
     const list=root.querySelector('#bible-book-list'),verses=root.querySelector('#bible-verses'),heading=root.querySelector('#bible-heading'),chapterSelect=root.querySelector('#bible-chapter');
@@ -1073,6 +1073,24 @@
     root.querySelector('#bible-version').onchange=e=>{version=e.target.value;localStorage.setItem('doos_bible_version_'+language,version);localStorage.setItem('doos_bible_version',version);saveProgress();loadChapter();};
     root.querySelector('#bible-theme').onchange=e=>{theme=e.target.value;localStorage.setItem('doos_bible_theme',theme);applyReadingStyle();};
     root.querySelector('#bible-spacing').onchange=e=>{spacing=e.target.value;localStorage.setItem('doos_bible_spacing',spacing);applyReadingStyle();};
+    const bibleSurface=root.querySelector('.bible-app'),fullscreenButton=root.querySelector('#bible-fullscreen');
+    function setBibleFullscreen(active){
+      bibleSurface.classList.toggle('is-reading-fullscreen',active);
+      fullscreenButton.textContent=active?'⤢ Sair da tela cheia':'⛶ Tela cheia';
+      fullscreenButton.title=active?'Sair da tela cheia (Esc)':'Abrir leitura em tela cheia';
+      fullscreenButton.setAttribute('aria-label',active?'Sair da tela cheia':'Abrir leitura em tela cheia');
+      if(active)verses.scrollTop=0;
+    }
+    fullscreenButton.onclick=async()=>{
+      const active=!bibleSurface.classList.contains('is-reading-fullscreen');
+      setBibleFullscreen(active);
+      if(active&&document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();}catch(error){console.info('Tela cheia do navegador indisponível; usando modo de leitura expandido.',error);}}
+      else if(!active&&document.fullscreenElement){try{await document.exitFullscreen();}catch(error){console.info('Não foi possível sair do modo de tela cheia do navegador.',error);}}
+    };
+    const onBibleFullscreenChange=()=>{if(!document.fullscreenElement&&bibleSurface.classList.contains('is-reading-fullscreen'))setBibleFullscreen(false);};
+    const onBibleEscape=e=>{if(e.key==='Escape'&&bibleSurface.classList.contains('is-reading-fullscreen'))setBibleFullscreen(false);};
+    document.addEventListener('fullscreenchange',onBibleFullscreenChange);
+    document.addEventListener('keydown',onBibleEscape);
     root.querySelector('#bible-smaller').onclick=()=>{font=Math.max(15,font-1);localStorage.setItem('doos_bible_font',font);verses.style.setProperty('--bible-font',font+'px');};
     root.querySelector('#bible-larger').onclick=()=>{font=Math.min(27,font+1);localStorage.setItem('doos_bible_font',font);verses.style.setProperty('--bible-font',font+'px');};
     root.querySelector('#bible-prev').onclick=()=>{if(chapter>1){chapter--;loadChapter();}else{const i=books.indexOf(book);if(i>0){book=books[i-1];chapter=book.chapters;testament=book.testament;drawBooks();loadChapter();}}};
