@@ -31,7 +31,7 @@
     notepad:{title:'Bloco de notas',icon:'📝',w:650,h:480},
     tasks:{title:'Tarefas',icon:'✅',w:560,h:460},
     calculator:{title:'Calculadora',icon:'🧮',w:340,h:470},
-    terminal:{title:'Terminal',icon:'⌨️',w:600,h:400},
+    terminal:{title:'Doos Shell',icon:'⌨️',w:680,h:460},
     settings:{title:'Configurações',icon:'⚙️',w:650,h:500},
     about:{title:'Sobre o Doos',icon:'ℹ️',w:480,h:340},
     calendar:{title:'Calendário',icon:'📅',w:720,h:560},
