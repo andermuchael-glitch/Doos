@@ -335,7 +335,7 @@
   }
   function terminal(root){
     let cwd='root',history=[],historyIndex=0;
-    root.innerHTML='<div class="terminal-shell"><div class="terminal-output" id="term-out" role="log" aria-live="polite"><span class="term-muted">Doos Shell 1.0 — ambiente de comandos web</span>\\nDigite <b>help</b> para ver os comandos.\\n</div><form id="term-form" class="terminal-form"><span id="term-prompt">doos@web:~$</span><input id="term-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></form></div>';
+    root.innerHTML='<div class="terminal-shell"><div class="terminal-output" id="term-out" role="log" aria-live="polite"><span class="term-muted">Doos Shell 1.0 — ambiente de comandos web</span>\nDigite <b>help</b> para ver os comandos.\n</div><form id="term-form" class="terminal-form"><span id="term-prompt">doos@web:~$</span><input id="term-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></form></div>';
     const out=$('#term-out',root),input=$('#term-input',root),prompt=$('#term-prompt',root);
     const print=(value='')=>{const line=document.createElement('div');line.textContent=String(value);out.append(line);out.scrollTop=out.scrollHeight;};
     const files=()=>all('files');
@@ -357,7 +357,7 @@
       }
       return {id:current,parent:null,name:'',items};
     };
-    const splitArgs=raw=>{const out=[];raw.replace(/"([^"]*)"|'([^']*)'|(\\S+)/g,(_,a,b,c)=>{out.push(a??b??c);return '';});return out;};
+    const splitArgs=raw=>{const out=[];raw.replace(/"([^"]*)"|'([^']*)'|(\S+)/g,(_,a,b,c)=>{out.push(a??b??c);return '';});return out;};
     const refreshPrompt=async()=>{const path=await pathOf(cwd);prompt.textContent='doos@web:'+path+'$';};
     const help=()=>[
       'Comandos disponíveis:',
@@ -381,7 +381,7 @@
       '',
       'Este é um shell virtual: os comandos atuam somente nos arquivos do Doos,',
       'não executam comandos do Linux real nem acessam o sistema do dispositivo.'
-    ].join('\\n');
+    ].join('\n');
     async function listTree(parent='root',prefix='',depth=0){
       if(depth>8)return;
       const children=(await files()).filter(x=>x.parent===parent).sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):a.type==='folder'?-1:1);
@@ -395,15 +395,15 @@
       if(command==='date'){print(new Date().toLocaleString('pt-BR'));return;}
       if(command==='whoami'){print(state.user||'usuario');return;}
       if(command==='uname -a'){print('DoosOS web 1.0 browser-desktop JavaScript IndexedDB');return;}
-      if(command==='neofetch'){print('   ██████╗  DOOS OS\\n   ██╔══██╗ Shell web 1.0\\n   ██║  ██║ Usuário: '+(state.user||'usuario')+'\\n   ██████╔╝ Ambiente: navegador\\n   ╚═════╝  Armazenamento: IndexedDB\\n            Kernel: não disponível na web');return;}
+      if(command==='neofetch'){print('   ██████╗  DOOS OS\n   ██╔══██╗ Shell web 1.0\n   ██║  ██║ Usuário: '+(state.user||'usuario')+'\n   ██████╔╝ Ambiente: navegador\n   ╚═════╝  Armazenamento: IndexedDB\n            Kernel: não disponível na web');return;}
       if(command==='pwd'){print(await pathOf(cwd));return;}
       if(command==='tree'){print('~');await listTree();return;}
       if(command.startsWith('echo ')){
-        const match=command.match(/^echo\\s+(.+?)\\s*>\\s*(.+)$/);
+        const match=command.match(/^echo\s+(.+?)\s*>\s*(.+)$/);
         if(!match){print(command.slice(5).replace(/^["']|["']$/g,''));return;}
         const textValue=match[1].replace(/^["']|["']$/g,''),target=await resolve(match[2]);
         if(target.id!==null){print('Erro: o destino é uma pasta.');return;}
-        await put('files',{id:uid(),name:target.name,type:'file',mime:'text/plain',content:textValue,parent:target.parent});print('Arquivo salvo: '+match[2]);return;
+        const existing=target.items.find(x=>x.parent===target.parent&&x.name===target.name);await put('files',{...(existing||{}),id:existing?.id||uid(),name:target.name,type:'file',mime:'text/plain',content:textValue,parent:target.parent});print('Arquivo salvo: '+match[2]);return;
       }
       const [cmd,...args]=splitArgs(command);
       if(cmd==='ls'){
