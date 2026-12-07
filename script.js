@@ -216,7 +216,7 @@
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
     $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
-    $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{openApp(el.dataset.app);$('#start-menu').classList.add('hidden');}));
+    $('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{const appName=el.dataset.app||el.dataset.openApp;if(appName)openApp(appName);$('#start-menu').classList.add('hidden');}));
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
     $('#power-button').addEventListener('click',async()=>{if(!confirm('Sair da sua conta Doos neste dispositivo?'))return;try{if(state.supabase)await state.supabase.auth.signOut();}catch(err){notify('Não foi possível encerrar a sessão: '+err.message);return;}state.session=null;closeAll();$('#desktop').hidden=true;$('#login').hidden=false;$('#auth-status').textContent='Sessão encerrada. Entre novamente quando quiser.';});
     $('#desktop').addEventListener('click',e=>{const icon=e.target.closest('[data-open-app]');if(icon)openApp(icon.dataset.openApp);});
@@ -243,7 +243,7 @@
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
   function openApp(name, opts={}){
-    if(!apps[name])return notify('Aplicativo não encontrado.');
+    if(!apps[name]){console.warn('[Doos OS] Identificador de aplicativo inválido:',name);return notify('Não foi possível identificar este aplicativo. Atualize o Doos e tente novamente.');}
     const existing=[...state.windows.values()].find(w=>w.app===name&&!w.closed);
     if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);return;}
     const id='w'+(++state.seq),meta=apps[name],el=document.createElement('section');
