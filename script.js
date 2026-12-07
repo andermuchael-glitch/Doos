@@ -260,6 +260,7 @@
   function maximize(id){const w=state.windows.get(id);if(!w)return;if(!w.el.classList.contains('maximized')){w.prev={left:w.el.style.left,top:w.el.style.top,width:w.el.style.width,height:w.el.style.height};w.el.classList.add('maximized');}else{w.el.classList.remove('maximized');Object.assign(w.el.style,w.prev||{});}}
   function dragStart(e){const bar=e.target.closest('.window-titlebar');if(!bar||e.target.closest('button'))return;const el=bar.closest('.window');if(el.classList.contains('maximized'))return;const id=el.dataset.id;focus(id);const x=e.clientX,y=e.clientY,l=el.offsetLeft,t=el.offsetTop;bar.setPointerCapture?.(e.pointerId);const move=ev=>{el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,l+ev.clientX-x))+'px';el.style.top=Math.max(0,Math.min(innerHeight-65,t+ev.clientY-y))+'px';};const stop=()=>{bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);}
   function renderApp(name,root,id,opts){
+    try {
     if(name==='explorer')return explorer(root);
     if(name==='notepad')return notepad(root,opts.fileId);
     if(name==='tasks')return tasks(root);
@@ -288,6 +289,11 @@
     if(name==='bible')return bibleApp(root,id);
     if(name==='notifications')return notificationsApp(root);
     if(name==='doosai')return doosAI(root,id);
+    } catch(error) {
+      console.error('[Doos OS] Falha ao iniciar aplicativo:',name,error);
+      if(root)root.innerHTML='<section style="padding:22px;color:#eaf2ff;font:14px system-ui"><h2 style="margin:0 0 10px">Não foi possível abrir este aplicativo</h2><p style="color:#aebed4">O Doos encontrou um erro ao carregar '+escapeHTML(apps[name]?.title||name)+'.</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1425;padding:12px;border-radius:10px;color:#ffb7b7;font-size:12px">'+escapeHTML(error?.stack||error?.message||String(error))+'</pre><button type="button" onclick="location.reload()" style="padding:10px 14px;border-radius:9px">Recarregar Doos</button></section>';
+      notify('Erro ao iniciar '+(apps[name]?.title||name)+'. Detalhes exibidos na janela.');
+    }
   }
   async function explorer(root){
     let parent='root';root.innerHTML='<div class="toolbar"><button id="up">↑ Voltar</button><button id="new-folder">＋ Pasta</button><button id="new-file">＋ Texto</button><label class="button">Importar<input id="file-import" type="file" hidden multiple></label><button id="export-backup">Backup</button></div><div class="breadcrumb" id="crumb">Este computador</div><div class="file-grid" id="file-grid"></div>';
