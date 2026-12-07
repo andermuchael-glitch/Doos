@@ -337,7 +337,7 @@
     let cwd='root',history=[],historyIndex=0;
     root.innerHTML='<div class="terminal-shell"><div class="terminal-output" id="term-out" role="log" aria-live="polite"><span class="term-muted">Doos Shell 1.0 — ambiente de comandos web</span>\nDigite <b>help</b> para ver os comandos.\n</div><form id="term-form" class="terminal-form"><span id="term-prompt">doos@web:~$</span><input id="term-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></form></div>';
     const out=$('#term-out',root),input=$('#term-input',root),prompt=$('#term-prompt',root);
-    const print=(value='')=>{const line=document.createElement('div');line.textContent=String(value);out.append(line);out.scrollTop=out.scrollHeight;};
+    const print=(value='')=>{const line=document.createElement('div');line.style.whiteSpace='pre-wrap';line.textContent=String(value);out.append(line);out.scrollTop=out.scrollHeight;};
     const files=()=>all('files');
     const pathOf=async id=>{
       if(id==='root')return '~';
