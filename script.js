@@ -216,7 +216,7 @@
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
     $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
-    $('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{const appName=el.dataset.app||el.dataset.openApp;if(appName)openApp(appName);$('#start-menu').classList.add('hidden');}));
+    $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{const appName=el.dataset.app||el.dataset.openApp;if(appName)openApp(appName);$('#start-menu').classList.add('hidden');}));
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
     $('#power-button').addEventListener('click',async()=>{if(!confirm('Sair da sua conta Doos neste dispositivo?'))return;try{if(state.supabase)await state.supabase.auth.signOut();}catch(err){notify('Não foi possível encerrar a sessão: '+err.message);return;}state.session=null;closeAll();$('#desktop').hidden=true;$('#login').hidden=false;$('#auth-status').textContent='Sessão encerrada. Entre novamente quando quiser.';});
     $('#desktop').addEventListener('click',e=>{const icon=e.target.closest('[data-open-app]');if(icon)openApp(icon.dataset.openApp);});
