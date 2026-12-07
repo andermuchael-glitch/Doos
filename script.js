@@ -334,9 +334,139 @@
     let expr='';const screen=$('#calc-screen',root);root.addEventListener('click',e=>{const b=e.target.closest('[data-key]');if(!b)return;const k=b.dataset.key;if(k==='C')expr='';else if(k==='⌫')expr=expr.slice(0,-1);else if(k==='='){try{const normalized=expr.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');if(!normalized.trim())throw Error();const result=evaluateMath(normalized);expr=String(Number(result.toFixed(10)));}catch{expr='Erro';}}else expr+=k;screen.value=expr||'0';});
   }
   function terminal(root){
-    root.innerHTML='<div class="terminal-output" id="term-out">Doos OS 2.0 — Terminal interno\\nDigite help para ver os comandos.\\n</div><form id="term-form" class="terminal-form"><span>doos $</span><input id="term-input" autocomplete="off" spellcheck="false"></form>';
-    const out=$('#term-out',root),input=$('#term-input',root);const write=s=>{out.textContent+=s+'\\n';out.scrollTop=out.scrollHeight;};
-    $('#term-form',root).onsubmit=async e=>{e.preventDefault();const raw=input.value.trim();input.value='';write('doos $ '+raw);const [cmd,...args]=raw.split(' ');if(cmd==='help')write('help, date, whoami, clear, ls, mkdir NOME, touch NOME, cat NOME');else if(cmd==='date')write(new Date().toLocaleString('pt-BR'));else if(cmd==='whoami')write(state.user);else if(cmd==='clear')out.textContent='';else if(cmd==='ls')write((await all('files')).map(f=>f.name).join('   ')||'(vazio)');else if(cmd==='mkdir'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'folder',parent:'root',updated:Date.now()});else if(cmd==='touch'&&args.length)await put('files',{id:uid(),name:args.join(' '),type:'file',mime:'text/plain',content:'',parent:'root',updated:Date.now()});else if(cmd==='cat'&&args.length){const f=(await all('files')).find(x=>x.name===args.join(' '));write(f?.content??'Arquivo não encontrado ou não textual.');}else if(raw)write('Comando desconhecido. Digite help.');};input.focus();
+    let cwd='root',history=[],historyIndex=0;
+    root.innerHTML='<div class="terminal-shell"><div class="terminal-output" id="term-out" role="log" aria-live="polite"><span class="term-muted">Doos Shell 1.0 — ambiente de comandos web</span>\\nDigite <b>help</b> para ver os comandos.\\n</div><form id="term-form" class="terminal-form"><span id="term-prompt">doos@web:~$</span><input id="term-input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Comando"></form></div>';
+    const out=$('#term-out',root),input=$('#term-input',root),prompt=$('#term-prompt',root);
+    const print=(value='')=>{const line=document.createElement('div');line.textContent=String(value);out.append(line);out.scrollTop=out.scrollHeight;};
+    const files=()=>all('files');
+    const pathOf=async id=>{
+      if(id==='root')return '~';
+      const items=await files(),parts=[];let node=items.find(x=>x.id===id),guard=0;
+      while(node&&guard++<40){parts.unshift(node.name);node=items.find(x=>x.id===node.parent);}
+      return '~/'+parts.join('/');
+    };
+    const resolve=async(raw,base=cwd)=>{
+      const items=await files();let current=raw.startsWith('/')||raw.startsWith('~')?'root':base;
+      const clean=raw.replace(/^~\/?/,'').split('/').filter(Boolean);
+      for(const part of clean){
+        if(part==='.' )continue;
+        if(part==='..'){if(current!=='root'){const parent=items.find(x=>x.id===current)?.parent;current=parent||'root';}continue;}
+        const next=items.find(x=>x.parent===current&&x.name===part&&x.type==='folder');
+        if(!next)return {id:null,parent:current,name:part,items};
+        current=next.id;
+      }
+      return {id:current,parent:null,name:'',items};
+    };
+    const splitArgs=raw=>{const out=[];raw.replace(/"([^"]*)"|'([^']*)'|(\\S+)/g,(_,a,b,c)=>{out.push(a??b??c);return '';});return out;};
+    const refreshPrompt=async()=>{const path=await pathOf(cwd);prompt.textContent='doos@web:'+path+'$';};
+    const help=()=>[
+      'Comandos disponíveis:',
+      '  help                 mostrar ajuda',
+      '  neofetch             informações do Doos Shell',
+      '  uname -a             identificar o ambiente',
+      '  date                 data e hora',
+      '  whoami               usuário atual',
+      '  pwd                  caminho atual',
+      '  ls [caminho]         listar arquivos e pastas',
+      '  cd [pasta]           mudar de pasta',
+      '  mkdir nome           criar pasta',
+      '  touch arquivo       criar arquivo vazio',
+      '  cat arquivo          ler arquivo de texto',
+      '  echo texto > arquivo gravar texto em arquivo',
+      '  tree                 mostrar estrutura de pastas',
+      '  mv origem destino    mover/renomear arquivo',
+      '  cp origem destino    copiar arquivo de texto',
+      '  rm arquivo           excluir arquivo',
+      '  clear                limpar terminal',
+      '',
+      'Este é um shell virtual: os comandos atuam somente nos arquivos do Doos,',
+      'não executam comandos do Linux real nem acessam o sistema do dispositivo.'
+    ].join('\\n');
+    async function listTree(parent='root',prefix='',depth=0){
+      if(depth>8)return;
+      const children=(await files()).filter(x=>x.parent===parent).sort((a,b)=>a.type===b.type?a.name.localeCompare(b.name):a.type==='folder'?-1:1);
+      for(let i=0;i<children.length;i++){const item=children[i],last=i===children.length-1;print(prefix+(last?'└── ':'├── ')+item.name+(item.type==='folder'?'/':''));if(item.type==='folder')await listTree(item.id,prefix+(last?'    ':'│   '),depth+1);}
+    }
+    async function run(raw){
+      const command=raw.trim();if(!command)return;
+      print('doos@web:'+await pathOf(cwd)+'$ '+command);
+      if(command==='clear'){out.replaceChildren();return;}
+      if(command==='help'){print(help());return;}
+      if(command==='date'){print(new Date().toLocaleString('pt-BR'));return;}
+      if(command==='whoami'){print(state.user||'usuario');return;}
+      if(command==='uname -a'){print('DoosOS web 1.0 browser-desktop JavaScript IndexedDB');return;}
+      if(command==='neofetch'){print('   ██████╗  DOOS OS\\n   ██╔══██╗ Shell web 1.0\\n   ██║  ██║ Usuário: '+(state.user||'usuario')+'\\n   ██████╔╝ Ambiente: navegador\\n   ╚═════╝  Armazenamento: IndexedDB\\n            Kernel: não disponível na web');return;}
+      if(command==='pwd'){print(await pathOf(cwd));return;}
+      if(command==='tree'){print('~');await listTree();return;}
+      if(command.startsWith('echo ')){
+        const match=command.match(/^echo\\s+(.+?)\\s*>\\s*(.+)$/);
+        if(!match){print(command.slice(5).replace(/^["']|["']$/g,''));return;}
+        const textValue=match[1].replace(/^["']|["']$/g,''),target=await resolve(match[2]);
+        if(target.id!==null){print('Erro: o destino é uma pasta.');return;}
+        await put('files',{id:uid(),name:target.name,type:'file',mime:'text/plain',content:textValue,parent:target.parent});print('Arquivo salvo: '+match[2]);return;
+      }
+      const [cmd,...args]=splitArgs(command);
+      if(cmd==='ls'){
+        const target=args[0]?await resolve(args[0]):{id:cwd};
+        if(target.id===null){print('ls: caminho não encontrado');return;}
+        const items=(await files()).filter(x=>x.parent===target.id).sort((a,b)=>a.name.localeCompare(b.name));
+        print(items.length?items.map(x=>x.type==='folder'?x.name+'/':x.name).join('    '):'(pasta vazia)');return;
+      }
+      if(cmd==='cd'){
+        if(!args[0]||args[0]==='~'||args[0]==='/'){cwd='root';await refreshPrompt();return;}
+        const target=await resolve(args[0]);if(target.id===null){print('cd: pasta não encontrada');return;}
+        cwd=target.id;await refreshPrompt();return;
+      }
+      if(cmd==='mkdir'||cmd==='touch'){
+        if(!args.length){print('Uso: '+cmd+' nome');return;}
+        const target=await resolve(args.join(' '));
+        if(target.id!==null){print('Erro: já existe uma pasta com esse caminho.');return;}
+        if(!target.name){print('Erro: nome inválido.');return;}
+        const exists=target.items.some(x=>x.parent===target.parent&&x.name===target.name);
+        if(exists){print('Erro: já existe um item com esse nome.');return;}
+        await put('files',{id:uid(),name:target.name,type:cmd==='mkdir'?'folder':'file',mime:'text/plain',content:'',parent:target.parent});
+        print((cmd==='mkdir'?'Pasta':'Arquivo')+' criado: '+args.join(' '));return;
+      }
+      if(cmd==='cat'){
+        const target=await resolve(args.join(' '));const file=target.id?target.items.find(x=>x.id===target.id):target.items.find(x=>x.parent===target.parent&&x.name===target.name);
+        if(!args.length||!file){print('cat: arquivo não encontrado');return;}
+        if(file.type==='folder'){print('cat: é uma pasta');return;}
+        if(typeof file.content!=='string'){print('cat: arquivo binário; abra pelo Gerenciador de Arquivos');return;}
+        print(file.content||'(arquivo vazio)');return;
+      }
+      if(cmd==='rm'){
+        if(!args.length){print('Uso: rm arquivo');return;}
+        const target=await resolve(args.join(' ')),file=target.id?target.items.find(x=>x.id===target.id):target.items.find(x=>x.parent===target.parent&&x.name===target.name);
+        if(!file){print('rm: item não encontrado');return;}
+        if(file.type==='folder'){print('rm: por segurança, exclua pastas pelo Gerenciador de Arquivos');return;}
+        await del('files',file.id);print('Removido: '+file.name);return;
+      }
+      if(cmd==='mv'||cmd==='cp'){
+        if(args.length<2){print('Uso: '+cmd+' origem destino');return;}
+        const source=await resolve(args[0]),file=source.id?source.items.find(x=>x.id===source.id):source.items.find(x=>x.parent===source.parent&&x.name===source.name);
+        if(!file||file.type==='folder'){print(cmd+': arquivo não encontrado ou operação não suportada para pastas');return;}
+        const dest=await resolve(args[1]);let parent,name;
+        if(dest.id!==null){parent=dest.id;name=file.name;}else{parent=dest.parent;name=dest.name;}
+        if(!name||dest.items.some(x=>x.parent===parent&&x.name===name&&x.id!==file.id)){print(cmd+': destino inválido ou já existente');return;}
+        if(cmd==='mv')await put('files',{...file,parent,name});
+        else if(typeof file.content==='string')await put('files',{...file,id:uid(),parent,name,content:file.content});
+        else{print('cp: cópia de arquivo binário ainda não disponível no Shell');return;}
+        print((cmd==='mv'?'Movido: ':'Copiado: ')+name);return;
+      }
+      print('Comando não encontrado: '+cmd+'. Digite help.');
+    }
+    $('#term-form',root).onsubmit=async e=>{
+      e.preventDefault();const raw=input.value;input.value='';
+      try{await run(raw);}catch(error){console.error('Doos Shell:',error);print('Erro: '+(error?.message||'falha ao executar comando'));}
+      await refreshPrompt();
+    };
+    input.addEventListener('keydown',e=>{
+      if(e.key==='ArrowUp'){e.preventDefault();historyIndex=Math.max(0,historyIndex-1);input.value=history[historyIndex]||'';}
+      if(e.key==='ArrowDown'){e.preventDefault();historyIndex=Math.min(history.length,historyIndex+1);input.value=history[historyIndex]||'';}
+    });
+    const form=$('#term-form',root),submit=form.onsubmit;
+    form.onsubmit=async e=>{if(input.value.trim()){history.push(input.value.trim());historyIndex=history.length;}await submit(e);};
+    refreshPrompt();input.focus();
   }
   async function cloudRecordId(collection,localId){
     const bytes=new TextEncoder().encode((state.session?.user?.id||'')+'|'+collection+'|'+String(localId));
