@@ -70,3 +70,48 @@ using (owner_id = (select auth.uid()))
 with check (owner_id = (select auth.uid()));
 
 grant update (name) on public.doos_music_tracks to authenticated;
+
+-- Capas personalizadas das faixas (bucket privado separado dos áudios).
+alter table public.doos_music_tracks
+  add column if not exists cover_path text;
+
+grant update (name, cover_path) on public.doos_music_tracks to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'doos-music-covers',
+  'doos-music-covers',
+  false,
+  5242880,
+  array['image/jpeg','image/png','image/webp']
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = 5242880,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Users read own Doos music covers" on storage.objects;
+create policy "Users read own Doos music covers" on storage.objects
+for select to authenticated using (
+  bucket_id = 'doos-music-covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+drop policy if exists "Users upload own Doos music covers" on storage.objects;
+create policy "Users upload own Doos music covers" on storage.objects
+for insert to authenticated with check (
+  bucket_id = 'doos-music-covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+drop policy if exists "Users update own Doos music covers" on storage.objects;
+create policy "Users update own Doos music covers" on storage.objects
+for update to authenticated using (
+  bucket_id = 'doos-music-covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+) with check (
+  bucket_id = 'doos-music-covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+drop policy if exists "Users delete own Doos music covers" on storage.objects;
+create policy "Users delete own Doos music covers" on storage.objects
+for delete to authenticated using (
+  bucket_id = 'doos-music-covers' and (storage.foldername(name))[1] = (select auth.uid())::text
+);
