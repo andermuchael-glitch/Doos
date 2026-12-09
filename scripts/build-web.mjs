@@ -30,4 +30,14 @@ await build({
   target:['es2020']
 });
 
-console.log('Doos web assets, native bridge, storage and explorer helpers ready.');
+// Lazy loading helper (available as window.DoosLazy)
+await build({
+  entryPoints:[root+'/src/core/lazy-apps.js'],
+  bundle:true,
+  format:'iife',
+  globalName:'DoosLazy',
+  outfile:out+'/lazy-apps.bundle.js',
+  target:['es2020']
+});
+
+console.log('Doos web assets + modular bundles ready.');
