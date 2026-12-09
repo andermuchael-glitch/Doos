@@ -794,3 +794,8 @@ button:active{transform:scale(.985)}
 .spotify-player .music-volume{max-width:none;margin:0;gap:6px;font-size:12px}
 .spotify-player .music-privacy{margin:0;color:#758178;font-size:8px}
 @media(max-width:650px){.spotify-player{padding:10px;margin:-9px}.music-workspace{grid-template-columns:1fr}.music-sidebar{display:none}.music-feature{grid-template-columns:minmax(0,1fr) 105px;gap:8px}.spotify-player .music-art{max-width:105px}.music-playerbar{grid-template-columns:1fr auto;gap:8px}.music-playing-info{grid-column:1}.music-player-center{grid-column:1/-1;grid-row:2}.spotify-player .music-volume{grid-column:2;grid-row:1;width:75px}.music-search input{width:95px}.spotify-player .music-track small{display:none}}
+
+.spotify-player .music-track-actions{display:flex;align-items:center;gap:4px;flex:none}
+.spotify-player .music-track-actions button{min-width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#aeb9b1;cursor:pointer}
+.spotify-player .music-track-actions button:hover{background:#ffffff18;color:#fff}
+.spotify-player .music-track-actions .music-edit{font-size:16px}
