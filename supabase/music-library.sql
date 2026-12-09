@@ -61,3 +61,12 @@ create policy "Users delete own Doos music objects" on storage.objects
 for delete to authenticated using (
   bucket_id = 'doos-music' and (storage.foldername(name))[1] = (select auth.uid())::text
 );
+
+-- Permite que o proprietário altere apenas os metadados das próprias faixas (ex.: nome).
+drop policy if exists "Users update own Doos music" on public.doos_music_tracks;
+create policy "Users update own Doos music" on public.doos_music_tracks
+for update to authenticated
+using (owner_id = (select auth.uid()))
+with check (owner_id = (select auth.uid()));
+
+grant update (name) on public.doos_music_tracks to authenticated;
