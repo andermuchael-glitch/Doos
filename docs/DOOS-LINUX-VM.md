@@ -103,3 +103,31 @@ A VM completa requer um servidor ligado enquanto estiver em uso. O custo depende
 - A primeira versão não terá aceleração gráfica 3D dedicada.
 - Não haverá acesso direto ao hardware do computador local.
 - Não compartilhar arquivos locais automaticamente; isso exige integração explícita e segura.
+
+
+## Plano compatível com orçamento gratuito e uso pessoal
+
+Pesquisa de opções em 9 de dezembro de 2026:
+
+| Opção | Recursos gratuitos publicados | Adequação |
+|---|---|---|
+| Oracle Cloud Always Free | Até 2 OCPUs ARM e 12 GB RAM equivalentes no A1 Flex, mais armazenamento dentro dos limites Always Free | Pode hospedar um desktop ARM remoto; capacidade regional não é garantida e não se deve presumir KVM aninhado. |
+| GitHub Codespaces | Conta pessoal Free: 120 core-hours e 15 GB de armazenamento por mês | Útil para sessões de desenvolvimento, não para desktop permanente. |
+| CheerpX/WebVM | Execução client-side de binários Linux x86 32-bit; CheerpX é gratuito para projetos pessoais conforme os termos publicados | Experimento local no navegador; não equivale a um desktop Linux 64-bit convencional. |
+| v86 | Emulação local x86; kernels Linux 64-bit não suportados | Não atende ao requisito de desktop Linux moderno. |
+
+Fontes:
+- Oracle Always Free: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
+- GitHub Codespaces billing: https://docs.github.com/pt/billing/concepts/product-billing/github-codespaces
+- CheerpX overview/licensing: https://cheerpx.io/docs/overview
+- v86 compatibility: https://github.com/copy/v86
+
+### Decisão para a primeira entrega
+
+Com orçamento zero, não provisionar VM de servidor ainda. A opção gratuita mais próxima de um Linux persistente é avaliar uma instância Oracle Always Free com Debian/Ubuntu ARM e XFCE via noVNC. Porém, isso seria o próprio servidor Linux ARM, não uma VM KVM aninhada, e depende de criar conta, verificar elegibilidade, região e disponibilidade. Não prometer custo zero até conferir que todos os recursos escolhidos estão marcados Always Free.
+
+GitHub Codespaces é alternativa para desenvolvimento temporário, não substituto do desktop Linux.
+
+### Estado do frontend
+
+O aplicativo Doos Linux foi adicionado ao menu como central de status e comparação. Não contém terminal falso nem tenta conectar a endpoints inexistentes. O acesso remoto só será habilitado após provisionar infraestrutura e implementar autenticação, proxy WebSocket, TLS e isolamento.
