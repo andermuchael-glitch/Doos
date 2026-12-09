@@ -80,3 +80,13 @@ O Doos AI combina um agente local no navegador com respostas de IA online por um
 O backend fica no projeto Vercel `doos-ai-api`, no arquivo `api/chat.js`. O projeto usa OIDC do Vercel para autenticar no AI Gateway, sem colocar segredos no código do navegador. A API aceita apenas chamadas do domínio GitHub Pages do Doos.
 
 Endpoint de produção: `https://doos-ai-api.vercel.app/api/chat`.
+
+---
+
+## Melhorias em andamento (branch improve/opfs-and-modular-storage)
+
+- **Armazenamento OPFS**: nova camada em `src/core/storage.js` que prefere o Origin Private File System para melhor desempenho com arquivos binários e maior capacidade. Fallback automático para IndexedDB.
+- **Window Manager modular**: esqueleto em `src/core/window-manager.js` para facilitar a evolução da gestão de janelas.
+- **Build atualizado**: o `storage.bundle.js` é gerado e expõe `window.DoosStorage`.
+
+Essas mudanças são aditivas e não quebram o comportamento atual. Veja `src/core/README.md` para o plano de adoção.
