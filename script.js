@@ -976,7 +976,8 @@
     $('#music-next',root).onclick=()=>nextTrack();
     $('#music-shuffle',root).onclick=()=>{shuffle=!shuffle;$('#music-shuffle',root).classList.toggle('enabled',shuffle);};
     $('#music-repeat',root).onclick=()=>{repeat=!repeat;$('#music-repeat',root).classList.toggle('enabled',repeat);};
-    $('#music-search',root).oninput=draw;\n    $('#music-refresh',root).onclick=loadTracks;
+    $('#music-search',root).oninput=draw;
+    $('#music-refresh',root).onclick=loadTracks;
     function nextTrack(){if(!tracks.length)return;if(shuffle&&tracks.length>1){let n=current;while(n===current)n=Math.floor(Math.random()*tracks.length);play(n);}else if(current<tracks.length-1)play(current+1);else if(repeat)play(0);else{audio.pause();audio.currentTime=0;}}
     audio.onended=()=>{if(repeat)audio.currentTime=0;else nextTrack();};
     audio.onplay=()=>{$('#music-play',root).textContent='Ⅱ';$('#music-art',root).classList.add('playing');draw();};
