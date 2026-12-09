@@ -914,8 +914,10 @@
         const name=document.createElement('strong');name.textContent=t.name.replace(/\\.[^.]+$/,'');
         const tag=document.createElement('small');tag.textContent=i===current&&!audio.paused?'TOCANDO AGORA':(t.size_bytes/1048576).toFixed(1)+' MB';
         playButton.append(num,name,tag);playButton.onclick=()=>play(i);
+        const actions=document.createElement('div');actions.className='music-track-actions';
+        const edit=document.createElement('button');edit.type='button';edit.className='music-edit';edit.textContent='✎';edit.title='Editar nome da música';edit.setAttribute('aria-label','Editar nome de '+t.name);edit.onclick=()=>renameTrack(t);
         const remove=document.createElement('button');remove.type='button';remove.className='music-clear';remove.textContent='•••';remove.title='Excluir música';remove.setAttribute('aria-label','Excluir '+t.name);remove.onclick=()=>removeTrack(t);
-        row.append(playButton,remove);list.append(row);
+        actions.append(edit,remove);row.append(playButton,actions);list.append(row);
       });
     }
     async function play(index){
@@ -962,6 +964,18 @@
       if(sent)notify(sent+' música(s) enviada(s) para a nuvem.');
       if(failed)status.textContent+=' • '+failed+' arquivo(s) não enviado(s)';
     };
+    async function renameTrack(track){
+      const currentName=track.name.replace(/\\.[^.]+$/,'');
+      const nextName=prompt('Digite o nome que deseja mostrar para esta música:',currentName);
+      if(nextName===null)return;
+      const clean=nextName.trim();
+      if(!clean)return notify('O nome da música não pode ficar vazio.');
+      const {error}=await state.supabase.from('doos_music_tracks').update({name:clean}).eq('id',track.id);
+      if(error)return notify('Não foi possível salvar o nome. A atualização da biblioteca pode precisar ser habilitada no Supabase: '+error.message);
+      track.name=clean;
+      if(tracks[current]?.id===track.id)$('#music-title',root).textContent=clean;
+      draw();notify('Nome da música atualizado.');
+    }
     async function removeTrack(track){
       if(!confirm('Excluir “'+track.name+'” da biblioteca na nuvem? Essa ação também remove o arquivo do servidor.'))return;
       const {error:storageError}=await state.supabase.storage.from('doos-music').remove([track.storage_path]);
