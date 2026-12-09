@@ -1,37 +1,12 @@
-// Ativa o lazy-loading envolvendo a função openApp depois que o script.js carrega.
-// Inclua este arquivo depois de script.js ou use defer.
-
+// Normaliza a API gerada pelo esbuild e confirma que o módulo está disponível.
+// A abertura dos aplicativos é integrada no openApp local de script.js.
 (function activateLazy() {
-  if (!window.DoosLazy) {
-    console.warn('[Doos] DoosLazy não encontrado. Certifique-se de que lazy-apps.bundle.js foi carregado.');
-    return;
-  }
-
-  const tryWrap = () => {
-    if (typeof window.openApp === 'function' && !window.openApp.__lazyWrapped) {
-      const original = window.openApp;
-      window.openApp = async function(name, opts) {
-        if (DoosLazy.isLazy(name)) {
-          await DoosLazy.ensureAppLoaded(name);
-        }
-        return original.call(this, name, opts);
-      };
-      window.openApp.__lazyWrapped = true;
-      console.log('[Doos] Lazy loading ativado para apps pesados.');
-      return true;
-    }
-    return false;
-  };
-
-  if (!tryWrap()) {
-    const observer = new MutationObserver(() => {
-      if (tryWrap()) observer.disconnect();
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    // Fallback timeout
-    setTimeout(() => {
-      tryWrap();
-      observer.disconnect();
-    }, 5000);
+  const exported = window.DoosLazy;
+  if (exported?.DoosLazy) window.DoosLazy = exported.DoosLazy;
+  if (window.DoosLazy?.isLazy && window.DoosLazy?.ensureAppLoaded) {
+    window.DoosLazyReady = true;
+    console.log('[Doos] Módulo de carregamento sob demanda disponível.');
+  } else {
+    console.warn('[Doos] Módulo lazy não disponível; os aplicativos continuarão funcionando normalmente.');
   }
 })();
