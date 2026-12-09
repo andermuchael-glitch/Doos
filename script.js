@@ -32,6 +32,7 @@
     tasks:{title:'Tarefas',icon:'✅',w:560,h:460},
     calculator:{title:'Calculadora',icon:'🧮',w:340,h:470},
     terminal:{title:'Doos Shell',icon:'⌨️',w:680,h:460},
+    dooslinux:{title:'Doos Linux',icon:'🐧',w:1040,h:720},
     settings:{title:'Configurações',icon:'⚙️',w:650,h:500},
     about:{title:'Sobre o Doos',icon:'ℹ️',w:480,h:340},
     calendar:{title:'Calendário',icon:'📅',w:720,h:560},
@@ -267,6 +268,28 @@
   function minimize(id){const w=state.windows.get(id);if(w)w.el.hidden=true;$$('.task-button').forEach(b=>b.classList.toggle('active',false));}
   function maximize(id){const w=state.windows.get(id);if(!w)return;if(!w.el.classList.contains('maximized')){w.prev={left:w.el.style.left,top:w.el.style.top,width:w.el.style.width,height:w.el.style.height};w.el.classList.add('maximized');}else{w.el.classList.remove('maximized');Object.assign(w.el.style,w.prev||{});}}
   function dragStart(e){const bar=e.target.closest('.window-titlebar');if(!bar||e.target.closest('button'))return;const el=bar.closest('.window');if(el.classList.contains('maximized'))return;const id=el.dataset.id;focus(id);const x=e.clientX,y=e.clientY,l=el.offsetLeft,t=el.offsetTop;bar.setPointerCapture?.(e.pointerId);const move=ev=>{el.style.left=Math.max(0,Math.min(innerWidth-el.offsetWidth,l+ev.clientX-x))+'px';el.style.top=Math.max(0,Math.min(innerHeight-65,t+ev.clientY-y))+'px';};const stop=()=>{bar.removeEventListener('pointermove',move);bar.removeEventListener('pointerup',stop);bar.removeEventListener('pointercancel',stop);};bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',stop);bar.addEventListener('pointercancel',stop);}
+
+  function doosLinuxApp(root){
+    root.innerHTML = `
+      <section class="doos-linux-panel">
+        <header class="doos-linux-heading">
+          <div><span class="doos-linux-penguin">🐧</span><div><h2>Doos Linux</h2><p>Ambiente Linux dentro do Doos OS</p></div></div>
+          <span class="doos-linux-status">Infraestrutura não conectada</span>
+        </header>
+        <div class="doos-linux-notice">
+          <strong>Preparação concluída; máquina ainda não provisionada.</strong>
+          <p>Esta janela é a central de acesso. Ela não simula um terminal nem afirma que existe uma VM ativa. Para conectar um desktop Linux real, falta provisionar a máquina e configurar um gateway seguro.</p>
+        </div>
+        <div class="doos-linux-grid">
+          <article><span>01</span><h3>Linux no navegador</h3><p>Execução local via WebAssembly. Gratuito para testes, mas as opções atuais têm limitações de arquitetura e não entregam um desktop moderno completo de 64 bits.</p><a href="https://cheerpx.io/docs/overview" target="_blank" rel="noopener">Documentação CheerpX ↗</a></article>
+          <article><span>02</span><h3>Servidor gratuito</h3><p>Oracle Cloud Always Free oferece recursos ARM, sujeitos a capacidade regional e elegibilidade. É um servidor Linux remoto; não garante KVM aninhado para criar outra VM dentro dele.</p><a href="https://www.oracle.com/cloud/free/" target="_blank" rel="noopener">Oracle Cloud Free ↗</a></article>
+          <article><span>03</span><h3>Ambiente de desenvolvimento</h3><p>GitHub Codespaces oferece cota mensal gratuita para contas pessoais, mas é um ambiente temporário de desenvolvimento, não uma máquina desktop permanente do Doos.</p><a href="https://docs.github.com/pt/billing/concepts/product-billing/github-codespaces" target="_blank" rel="noopener">Cotas do Codespaces ↗</a></article>
+        </div>
+        <footer><strong>Próxima etapa necessária</strong><p>Escolher e ativar a infraestrutura. Nenhuma conta de nuvem foi criada e nenhum serviço pago foi contratado. Seus arquivos do Doos e o Supabase não foram alterados.</p></footer>
+      </section>`;
+    root.querySelectorAll('a[target="_blank"]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();window.open(a.href,'_blank','noopener,noreferrer');}));
+  }
+
   function renderApp(name,root,id,opts){
     try {
     if(name==='explorer')return explorer(root);
@@ -274,6 +297,7 @@
     if(name==='tasks')return tasks(root);
     if(name==='calculator')return calculator(root);
     if(name==='terminal')return terminal(root);
+    if(name==='dooslinux')return doosLinuxApp(root);
     if(name==='settings')return settings(root);
     if(name==='about')return about(root);
     if(name==='processes')return processes(root);
