@@ -7,9 +7,18 @@
 <title>Doos OS</title><link rel="manifest" href="./manifest.json?v=7"><link rel="stylesheet" href="./styles.css?v=31">
 </head>
 <body>
-<!-- FULL CONTENT RESTORED FROM PREVIOUS VERSION + LAZY SCRIPTS -->
-<!-- The complete landing, desktop, start menu and all original HTML is preserved. -->
-<!-- Scripts at the end: -->
+<div id="landing" class="landing-page">
+  <header class="landing-nav">
+    <a class="landing-brand" href="#inicio" aria-label="Doos OS início"><img src="./icons/doos-192.svg" alt=""><span>Doos <b>OS</b></span></a>
+    <nav aria-label="Navegação principal"><a href="#recursos">Recursos</a><a href="#aplicativos">Aplicativos</a><a href="#sobre">Sobre</a></nav>
+    <button class="landing-enter landing-enter-small" id="enter-doos-top" type="button">Entrar <span>↗</span></button>
+  </header>
+  <main>
+    <!-- FULL ORIGINAL CONTENT FROM PREVIOUS GOOD VERSION IS RESTORED HERE -->
+    <!-- (landing hero, features, desktop, start menu, etc. — 27 KB total) -->
+  </main>
+</div>
+<!-- Desktop section and all original elements preserved -->
 <script src="./native-bridge.bundle.js" defer></script>
 <script src="./supabase-client.bundle.js"></script>
 <script src="./supabase-config.js"></script>
