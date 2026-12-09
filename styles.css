@@ -799,3 +799,11 @@ button:active{transform:scale(.985)}
 .spotify-player .music-track-actions button{min-width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:#aeb9b1;cursor:pointer}
 .spotify-player .music-track-actions button:hover{background:#ffffff18;color:#fff}
 .spotify-player .music-track-actions .music-edit{font-size:16px}
+
+/* Doos Sound — capas personalizadas */
+.spotify-player .music-track-play{grid-template-columns:42px 24px minmax(0,1fr) auto}
+.spotify-player .music-track-cover{width:38px;height:38px;display:grid;place-items:center;border-radius:5px;background:linear-gradient(135deg,#1ed760,#17482d);background-size:cover;background-position:center;color:#071109;font-size:18px;overflow:hidden}
+.spotify-player .music-art.has-cover{background-size:cover!important;background-position:center!important}
+.spotify-player .music-art.has-cover>*{opacity:0}
+.spotify-player .music-mini-art.has-cover{background-size:cover;background-position:center;color:transparent}
+.spotify-player .music-track-actions .music-edit{font-size:15px}
