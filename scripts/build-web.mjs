@@ -20,4 +20,14 @@ await build({
   target:['es2020']
 });
 
-console.log('Doos web assets, native bridge and storage ready.');
+// Explorer integration helpers (available as window.DoosExplorer)
+await build({
+  entryPoints:[root+'/src/core/explorer-integration.js'],
+  bundle:true,
+  format:'iife',
+  globalName:'DoosExplorer',
+  outfile:out+'/explorer-integration.bundle.js',
+  target:['es2020']
+});
+
+console.log('Doos web assets, native bridge, storage and explorer helpers ready.');
