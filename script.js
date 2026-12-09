@@ -910,14 +910,16 @@
       visible.forEach(({track:t,index:i})=>{
         const row=document.createElement('div');row.className='music-track'+(i===current?' active':'');
         const playButton=document.createElement('button');playButton.type='button';playButton.className='music-track-play';playButton.setAttribute('aria-label','Reproduzir '+t.name);
+        const cover=document.createElement('span');cover.className='music-track-cover';cover.textContent='♫';if(t.cover_url)cover.style.backgroundImage='url("'+t.cover_url+'")';
         const num=document.createElement('span');num.className='music-track-num';num.textContent=i===current&&!audio.paused?'♫':String(i+1).padStart(2,'0');
         const name=document.createElement('strong');name.textContent=t.name.replace(/\\.[^.]+$/,'');
         const tag=document.createElement('small');tag.textContent=i===current&&!audio.paused?'TOCANDO AGORA':(t.size_bytes/1048576).toFixed(1)+' MB';
-        playButton.append(num,name,tag);playButton.onclick=()=>play(i);
+        playButton.append(cover,num,name,tag);playButton.onclick=()=>play(i);
         const actions=document.createElement('div');actions.className='music-track-actions';
         const edit=document.createElement('button');edit.type='button';edit.className='music-edit';edit.textContent='✎';edit.title='Editar nome da música';edit.setAttribute('aria-label','Editar nome de '+t.name);edit.onclick=()=>renameTrack(t);
+        const coverEdit=document.createElement('button');coverEdit.type='button';coverEdit.className='music-edit';coverEdit.textContent='▧';coverEdit.title='Adicionar ou trocar capa';coverEdit.setAttribute('aria-label','Adicionar ou trocar capa de '+t.name);coverEdit.onclick=()=>chooseCover(t);
         const remove=document.createElement('button');remove.type='button';remove.className='music-clear';remove.textContent='•••';remove.title='Excluir música';remove.setAttribute('aria-label','Excluir '+t.name);remove.onclick=()=>removeTrack(t);
-        actions.append(edit,remove);row.append(playButton,actions);list.append(row);
+        actions.append(coverEdit,edit,remove);row.append(playButton,actions);list.append(row);
       });
     }
     async function play(index){
@@ -928,6 +930,7 @@
       if(error){status.textContent='Não foi possível abrir a faixa.';return notify(error.message);}
       audio.src=data.signedUrl;audio.load();
       $('#music-title',root).textContent=tracks[current].name.replace(/\\.[^.]+$/,'');
+      applyCurrentCover(tracks[current]);
       $('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • Biblioteca na nuvem';
       $('#music-art',root).classList.add('playing');
       audio.play().then(()=>{status.textContent='Biblioteca conectada • reprodução pela nuvem';}).catch(()=>notify('O navegador bloqueou a reprodução. Toque em reproduzir.'));
@@ -939,8 +942,8 @@
       const {data,error}=await state.supabase.from('doos_music_tracks').select('*').order('created_at',{ascending:true});
       if(error){status.textContent='Biblioteca ainda não configurada. Execute supabase/music-library.sql no Supabase.';tracks=[];draw();return;}
       const playingId=current>=0?tracks[current]?.id:null;
-      tracks=data||[];current=playingId?tracks.findIndex(t=>t.id===playingId):-1;
-      status.textContent='Biblioteca conectada • limite de 50 MB por música';
+      tracks=await Promise.all((data||[]).map(async track=>{if(!track.cover_path)return {...track,cover_url:''};const {data:cover}=await state.supabase.storage.from('doos-music-covers').createSignedUrl(track.cover_path,3600);return {...track,cover_url:cover?.signedUrl||''};}));current=playingId?tracks.findIndex(t=>t.id===playingId):-1;
+      status.textContent='Biblioteca conectada • capas privadas';
       draw();
     }
     $('#music-files',root).onchange=async e=>{
@@ -964,6 +967,25 @@
       if(sent)notify(sent+' música(s) enviada(s) para a nuvem.');
       if(failed)status.textContent+=' • '+failed+' arquivo(s) não enviado(s)';
     };
+    async function chooseCover(track){
+      const picker=document.createElement('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp';picker.click();
+      picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;
+        if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)return notify('Escolha uma imagem JPG, PNG ou WebP de até 5 MB.');
+        const ext=({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp' })[file.type];
+        const path=state.session.user.id+'/'+track.id+'.'+ext;
+        const {error:uploadError}=await state.supabase.storage.from('doos-music-covers').upload(path,file,{upsert:true,contentType:file.type});
+        if(uploadError)return notify('Não foi possível enviar a capa: '+uploadError.message);
+        const {error}=await state.supabase.from('doos_music_tracks').update({cover_path:path}).eq('id',track.id);
+        if(error)return notify('Imagem enviada, mas não foi possível vincular a capa. Execute o SQL atualizado no Supabase: '+error.message);
+        track.cover_path=path;const {data}=await state.supabase.storage.from('doos-music-covers').createSignedUrl(path,3600);track.cover_url=data?.signedUrl||'';
+        if(tracks[current]?.id===track.id)applyCurrentCover(track);
+        draw();notify('Capa da música atualizada.');
+      };
+    }
+    function applyCurrentCover(track){
+      const art=$('#music-art',root),mini=$('.music-mini-art',root);
+      [art,mini].forEach(el=>{if(!el)return;el.style.backgroundImage=track.cover_url?'url("'+track.cover_url+'")':'';el.classList.toggle('has-cover',!!track.cover_url);});
+    }
     async function renameTrack(track){
       const currentName=track.name.replace(/\\.[^.]+$/,'');
       const nextName=prompt('Digite o nome que deseja mostrar para esta música:',currentName);
