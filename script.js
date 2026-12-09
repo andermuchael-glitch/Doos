@@ -243,6 +243,14 @@
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
   function openApp(name, opts={}){
+    // Prepara aplicativos marcados para carregamento sob demanda sem bloquear a interface.
+    if(window.DoosLazyReady && window.DoosLazy?.isLazy(name) && !window.DoosLazy.isLoaded(name)){
+      window.DoosLazy.ensureAppLoaded(name).then(()=>openApp(name,opts)).catch(err=>{
+        console.warn('[Doos OS] Falha no carregamento sob demanda:',name,err);
+        notify('Não foi possível preparar este aplicativo. Tente novamente.');
+      });
+      return;
+    }
     if(!apps[name]){console.warn('[Doos OS] Identificador de aplicativo inválido:',name);return notify('Não foi possível identificar este aplicativo. Atualize o Doos e tente novamente.');}
     const existing=[...state.windows.values()].find(w=>w.app===name&&!w.closed);
     if(existing&&!opts.newInstance){existing.el.hidden=false;focus(existing.id);return;}
