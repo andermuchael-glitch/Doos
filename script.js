@@ -3,7 +3,7 @@
   'use strict';
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => [...r.querySelectorAll(s)];
-  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', supabase:null, session:null, authMode:'login', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
+  const state = { windows:new Map(), z:20, seq:0, active:null, db:null, user:localStorage.getItem('doos_user')||'Usuário', settings:{theme:localStorage.getItem('doos_theme')||'dark'} };
   let doosActiveMediaAudio=null,doosMediaActionReady=false,doosActiveMediaNext=()=>{},doosActiveMediaPrevious=()=>{};
   function bindDoosMediaSession(audio,meta,next=()=>{},previous=()=>{},details={}){
     if(!window.Capacitor?.isNativePlatform?.()||!window.DoosNative?.MediaSession)return;
@@ -60,12 +60,13 @@
   };
   const dbPromise = new Promise((resolve,reject)=>{
     if(!('indexedDB' in window)){ resolve(null); return; }
-    const req=indexedDB.open('doos-os',1);
+    const req=indexedDB.open('doos-os',2);
     req.onupgradeneeded=()=>{
       const db=req.result;
       if(!db.objectStoreNames.contains('files')) db.createObjectStore('files',{keyPath:'id'});
       if(!db.objectStoreNames.contains('tasks')) db.createObjectStore('tasks',{keyPath:'id'});
       if(!db.objectStoreNames.contains('meta')) db.createObjectStore('meta',{keyPath:'key'});
+      if(!db.objectStoreNames.contains('music')) db.createObjectStore('music',{keyPath:'id'});
     };
     req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
   });
@@ -73,18 +74,18 @@
     const db=await dbPromise; if(!db) throw Error('IndexedDB não está disponível neste navegador.');
     return new Promise((resolve,reject)=>{const tx=db.transaction(name,mode), req=fn(tx.objectStore(name)); tx.oncomplete=()=>resolve(req?.result); tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);});
   }
-  let cloudSyncTimer=null, cloudSyncRunning=false, cloudSyncAgain=false, restoringCloud=false;
+  const restoringCloud=false;
   const all=(name)=>store(name,'readonly',s=>s.getAll());
   const put=async(name,value)=>{
     const saved=value&&typeof value==='object'&&!Array.isArray(value)?{...value,updated:Date.now()}:value;
     const result=await store(name,'readwrite',s=>s.put(saved));
-    if(!restoringCloud) scheduleCloudSync();
+
     return result;
   };
   const del=async(name,id)=>{
     const previous=(await store(name,'readonly',s=>s.get(id)));
     const result=await store(name,'readwrite',s=>s.delete(id));
-    if(!restoringCloud&&previous) scheduleCloudTombstone(name,previous);
+
     return result;
   };
   const uid=()=>crypto.randomUUID?.()||String(Date.now()+Math.random());
@@ -97,129 +98,19 @@
     if(reduce) document.body.classList.add('reduce-motion');
     const setBootStage=(message)=>{const el=$('#boot-status');if(el)el.textContent=message;};
     setBootStage('Preparando seu ambiente…');
-    let bootFallbackTimer=setTimeout(()=>{
-      if(!$('#boot').hidden){
-        $('#boot').hidden=true;
-        $('#desktop').hidden=true;
-        $('#login').hidden=false;
-        $('#auth-status').textContent='A inicialização demorou mais que o esperado. Confira a conexão e entre novamente.';
-      }
-    },10000);
-    const finishBoot=()=>{clearTimeout(bootFallbackTimer);bootFallbackTimer=null;};
-    const showLogin=(message)=>{
-      finishBoot();
-      $('#boot').hidden=true;
-      $('#desktop').hidden=true;
-      $('#login').hidden=false;
-      if(message) $('#auth-status').textContent=message;
-    };
-    if(!Storage.prototype.__doosOriginalSetItem){
-      Storage.prototype.__doosOriginalSetItem=Storage.prototype.setItem;
-      const nativeSet=Storage.prototype.setItem;
-      Storage.prototype.setItem=function(key,value){
-        nativeSet.call(this,key,value);
-        if(this===window.localStorage&&!String(key).startsWith('sb-')&&!String(key).includes('auth-token')&&key!=='__doos_cloud_state_updated'){
-          nativeSet.call(this,'__doos_cloud_state_updated',String(Date.now()));
-          scheduleCloudSync();
-        }
-      };
-      const nativeRemove=Storage.prototype.removeItem;
-      Storage.prototype.removeItem=function(key){
-        nativeRemove.call(this,key);
-        if(this===window.localStorage&&!String(key).startsWith('sb-')&&!String(key).includes('auth-token')&&key!=='__doos_cloud_state_updated'){
-          nativeSet.call(this,'__doos_cloud_state_updated',String(Date.now()));
-          scheduleCloudSync();
-        }
-      };
-    }
-    setBootStage('Conectando os serviços do Doos…');
-    if(!window.supabase?.createClient){
-      await new Promise(resolve=>{const started=Date.now();const timer=setInterval(()=>{if(window.supabase?.createClient||Date.now()-started>5000){clearInterval(timer);resolve();}},100);});
-    }
-    setBootStage('Verificando sua sessão com segurança…');
-    const cfg=window.DOOS_SUPABASE_CONFIG;
-    if(window.supabase?.createClient&&cfg?.url&&cfg?.anonKey){
-      try{
-        state.supabase=window.supabase.createClient(cfg.url,cfg.anonKey,{
-          auth:{
-            persistSession:true,
-            autoRefreshToken:true,
-            detectSessionInUrl:true,
-            // O WebView Android mantém localStorage entre inicializações; usar o storage
-            // padrão evita travamentos do login por adaptadores nativos assíncronos.
-            storage:window.localStorage,
-            storageKey:'sb-kfswzojecivrlmqonexo-auth-token'
-          }
-        });
-        let authReady=false;
-        let initialAuthEventReceived=false;
-        const authInitTimer=setTimeout(()=>{
-          if(!initialAuthEventReceived){
-            authReady=true;
-            showLogin('A sessão anterior não respondeu. Entre novamente.');
-          }
-        },6500);
-        state.supabase.auth.onAuthStateChange((event,session)=>{
-          state.session=session;
-          if(event==='INITIAL_SESSION'){
-            initialAuthEventReceived=true;
-            authReady=true;
-            clearTimeout(authInitTimer);
-            if(session){
-              setTimeout(()=>enterDesktop(session.user),0);
-            }else{
-              setTimeout(()=>showLogin('Entre com sua conta Doos.'),0);
-            }
-            return;
-          }
-          if(session){
-            if(event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){
-              setTimeout(()=>enterDesktop(session.user),0);
-            }
-          }else if(authReady&&event==='SIGNED_OUT'){
-            setTimeout(()=>showLogin('Sessão encerrada. Entre novamente quando quiser.'),0);
-          }
-        });
-        // Não chamar getSession() aqui: em alguns WebViews a operação pode ficar
-        // aguardando o lock interno do Supabase e bloquear o login subsequente.
-        // O evento INITIAL_SESSION já entrega a sessão restaurada.
-      }catch(err){
-        console.error('Falha ao restaurar sessão Doos:',err);
-        showLogin('Não foi possível restaurar sua sessão. Verifique a conexão e entre novamente.');
-      }
-    }else{
-      showLogin('Serviço de autenticação indisponível. Verifique a conexão.');
-    }
-    $('#auth-mode-toggle').addEventListener('click',()=>{state.authMode=state.authMode==='login'?'signup':'login';const signup=state.authMode==='signup';$('#auth-mode-toggle').textContent=signup?'Já tenho conta':'Criar conta';$('#login-form button.primary').textContent=signup?'Criar minha conta':'Entrar no sistema';$('#login-name-wrap').hidden=!signup;$('#login-name').required=signup;$('#login-password').autocomplete=signup?'new-password':'current-password';$('#auth-reset').hidden=signup;$('#auth-status').textContent=signup?'Crie sua conta para sincronizar seus dados.':'Entre com sua conta Doos.';});
-    $('#auth-reset').addEventListener('click',async()=>{const email=$('#login-email').value.trim();if(!email){$('#auth-status').textContent='Informe seu e-mail para receber o link de recuperação.';$('#login-email').focus();return;}if(!state.supabase){$('#auth-status').textContent='Serviço de autenticação indisponível.';return;}const b=$('#auth-reset');b.disabled=true;$('#auth-status').textContent='Enviando link de recuperação…';try{const {error}=await state.supabase.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)throw error;$('#auth-status').textContent='Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.';}catch(err){$('#auth-status').textContent=err.message||'Não foi possível enviar o link.';}finally{b.disabled=false;}});
-    $('#login-form').addEventListener('submit',async e=>{
-      e.preventDefault();
-      if(!state.supabase){$('#auth-status').textContent='Não foi possível conectar ao Supabase. Verifique sua internet.';return;}
-      const email=$('#login-email').value.trim(),password=$('#login-password').value,name=$('#login-name').value.trim()||email.split('@')[0];
-      const submit=$('#login-form button.primary');submit.disabled=true;submit.textContent='Conectando…';$('#auth-status').textContent='Autenticando com segurança…';
-      try{
-        let result;
-        if(state.authMode==='signup')result=await state.supabase.auth.signUp({email,password,options:{data:{display_name:name}}});
-        else {
-          const loginRequest=state.supabase.auth.signInWithPassword({email,password});
-          result=await Promise.race([
-            loginRequest,
-            new Promise((_,reject)=>setTimeout(()=>reject(new Error('A conexão com o serviço de login demorou demais. Verifique a internet e tente novamente.')),20000))
-          ]);
-        }
-        if(result.error)throw result.error;
-        if(state.authMode==='signup'&&!result.data.session){$('#auth-status').textContent='Conta criada! Confira seu e-mail para confirmar o cadastro e depois entre.';}
-        else if(result.data.session){state.session=result.data.session;enterDesktop(result.data.user);}
-      }catch(err){$('#auth-status').textContent=err.message||'Falha na autenticação.';}
-      finally{submit.disabled=false;submit.textContent=state.authMode==='login'?'Entrar no sistema':'Criar minha conta';}
-    });
+    $('#boot').hidden=true;$('#login').hidden=false;$('#desktop').hidden=true;
+    $('#auth-status').textContent='Modo offline: seus dados ficam neste dispositivo.';
+    $('#login-name-wrap').hidden=false;$('#login-email').closest('label').hidden=true;$('#login-password').closest('label').hidden=true;
+    $('#auth-mode-toggle').hidden=true;$('#auth-reset').hidden=true;
+    $('#login-form button.primary').textContent='Entrar no sistema';
+    $('#login-form').addEventListener('submit',e=>{e.preventDefault();const name=$('#login-name').value.trim()||'Usuário';state.user=name.slice(0,32);localStorage.setItem('doos_user',state.user);enterDesktop({id:'local',user_metadata:{display_name:state.user}});});
     $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
     $('#notifications-button')?.addEventListener('click',()=>openApp('notifications'));
     $('#doos-ai-button')?.addEventListener('click',()=>openApp('doosai'));
     $('#start-search').addEventListener('input',e=>{$$('.start-app').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()));});
     $$('.start-app,[data-open-app]').forEach(el=>el.addEventListener('click',()=>{const appName=el.dataset.app||el.dataset.openApp;if(appName)openApp(appName);$('#start-menu').classList.add('hidden');}));
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#start-menu')&&!e.target.closest('#start-button'))$('#start-menu').classList.add('hidden');});
-    $('#power-button').addEventListener('click',async()=>{if(!confirm('Sair da sua conta Doos neste dispositivo?'))return;try{if(state.supabase)await state.supabase.auth.signOut();}catch(err){notify('Não foi possível encerrar a sessão: '+err.message);return;}state.session=null;closeAll();$('#desktop').hidden=true;$('#login').hidden=false;$('#auth-status').textContent='Sessão encerrada. Entre novamente quando quiser.';});
+    $('#power-button').addEventListener('click',()=>{if(!confirm('Sair do Doos neste dispositivo?'))return;closeAll();$('#desktop').hidden=true;$('#login').hidden=false;$('#auth-status').textContent='Sessão encerrada. Seus dados locais foram preservados.';});
     $('#desktop').addEventListener('click',e=>{const icon=e.target.closest('[data-open-app]');if(icon)openApp(icon.dataset.openApp);});
     $('#window-layer').addEventListener('pointerdown',e=>{const win=e.target.closest('.window');if(win)focus(win.dataset.id);});
     $('#window-layer').addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const w=b.closest('.window');if(!w)return;const id=w.dataset.id;({close:()=>closeWindow(id),min:()=>minimize(id),max:()=>maximize(id)}[b.dataset.action]||(()=>{}))();});
@@ -236,10 +127,10 @@
     localStorage.setItem('doos_user',state.user);
     $('#welcome-user').textContent=state.user;
     $('#login').hidden=true;$('#desktop').hidden=false;
-    const status=$('.taskbar-right span');if(status)status.textContent='● Nuvem conectada';
+    const status=$('.taskbar-right span');if(status)status.textContent='● Offline';
     startClock();
     initDesktopWidgets();
-    startCloudSync();
+
   }
   function startClock(){const tick=()=>{$('#clock').textContent=new Date().toLocaleString('pt-BR',{weekday:'short',hour:'2-digit',minute:'2-digit'});};tick();setInterval(tick,30000);}
   async function seedFiles(){const files=await all('files');if(files.length)return;for(const f of [{id:'folder-docs',name:'Documentos',type:'folder',parent:'root',updated:Date.now()},{id:'folder-pics',name:'Imagens',type:'folder',parent:'root',updated:Date.now()},{id:'welcome',name:'LEIA-ME.txt',type:'file',mime:'text/plain',content:'Bem-vindo ao Doos OS 2.0!\\n\\nEste é um desktop web leve. Seus arquivos ficam neste navegador. Faça backups regularmente.',parent:'root',updated:Date.now()}])await put('files',f);}
@@ -500,165 +391,11 @@
     form.onsubmit=async e=>{if(input.value.trim()){history.push(input.value.trim());historyIndex=history.length;}await submit(e);};
     refreshPrompt();input.focus();
   }
-  async function cloudRecordId(collection,localId){
-    const bytes=new TextEncoder().encode((state.session?.user?.id||'')+'|'+collection+'|'+String(localId));
-    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
-    hash[6]=(hash[6]&0x0f)|0x50;hash[8]=(hash[8]&0x3f)|0x80;
-    const hex=[...hash].map(x=>x.toString(16).padStart(2,'0')).join('');
-    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
-  }
-  function cloudCollection(name){return name==='files'?'files':name==='tasks'?'tasks':'settings';}
-  async function cloudRecordId(collection,localId){
-    const bytes=new TextEncoder().encode((state.session?.user?.id||'')+'|'+collection+'|'+String(localId));
-    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
-    hash[6]=(hash[6]&0x0f)|0x50;hash[8]=(hash[8]&0x3f)|0x80;
-    const hex=[...hash].map(x=>x.toString(16).padStart(2,'0')).join('');
-    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
-  }
-  async function upsertCloudRecord(collection,localId,payload,extra={}){
-    if(!state.supabase||!state.session)return;
-    const row={id:await cloudRecordId(collection,localId),owner_id:state.session.user.id,collection,data:{local_id:String(localId),payload,...extra}};
-    const {error}=await state.supabase.from('doos_records').upsert(row,{onConflict:'id'});
-    if(error)throw error;
-  }
-  function scheduleCloudSync(){
-    if(!state.session||!state.supabase)return;
-    clearTimeout(cloudSyncTimer);
-    cloudSyncTimer=setTimeout(()=>runCloudSync(),900);
-  }
-  function scheduleCloudTombstone(name,item){
-    if(!state.session||!state.supabase)return;
-    const collection=cloudCollection(name),localId=name==='meta'?item.key:item.id;
-    (async()=>{
-      try{
-        if(name==='files'&&item.blob instanceof Blob){
-          const path=state.session.user.id+'/'+encodeURIComponent(String(localId));
-          await state.supabase.storage.from('doos-user-files').remove([path]);
-        }
-        const id=await cloudRecordId(collection,localId);
-        const {error}=await state.supabase.from('doos_records').upsert({id,owner_id:state.session.user.id,collection,data:{local_id:String(localId),deleted:true}},{onConflict:'id'});
-        if(error)throw error;
-      }catch(err){console.warn('Doos cloud delete sync:',err);notify('Exclusão salva neste dispositivo; a nuvem será sincronizada quando a conexão voltar.');}
-    })();
-  }
-  async function syncLocalToCloud(){
-    if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
-    const userId=state.session.user.id, rows=[];
-    for(const item of await all('files')){
-      const payload={...item};delete payload.blob;
-      const data={local_id:String(item.id),payload};
-      if(item.blob instanceof Blob){
-        const path=userId+'/'+encodeURIComponent(String(item.id));
-        const {error:uploadError}=await state.supabase.storage.from('doos-user-files').upload(path,item.blob,{upsert:true,contentType:item.mime||item.blob.type||'application/octet-stream'});
-        if(uploadError)throw new Error('Falha ao enviar '+item.name+': '+uploadError.message);
-        data.storage_path=path;
-      }
-      rows.push({id:await cloudRecordId('files',item.id),owner_id:userId,collection:'files',data});
-    }
-    for(const item of await all('tasks'))rows.push({id:await cloudRecordId('tasks',item.id),owner_id:userId,collection:'tasks',data:{local_id:String(item.id),payload:item}});
-    for(const item of await all('meta'))rows.push({id:await cloudRecordId('settings',item.key),owner_id:userId,collection:'settings',data:{local_id:String(item.key),payload:item}});
-    const browserState={};
-    for(let i=0;i<localStorage.length;i++){
-      const key=localStorage.key(i);
-      if(!key||key.startsWith('sb-')||key.includes('auth-token')||key==='__doos_cloud_state_updated')continue;
-      browserState[key]=localStorage.getItem(key);
-    }
-    const browserStateUpdated=Date.now();
-    rows.push({id:await cloudRecordId('settings','__local_storage__'),owner_id:userId,collection:'settings',data:{local_id:'__local_storage__',payload:{key:'__local_storage__',value:browserState,updated:browserStateUpdated}}});
-    for(let i=0;i<rows.length;i+=100){
-      const {error}=await state.supabase.from('doos_records').upsert(rows.slice(i,i+100),{onConflict:'id'});
-      if(error)throw error;
-    }
-    Storage.prototype.__doosOriginalSetItem.call(localStorage,'__doos_cloud_state_updated',String(browserStateUpdated));
-    return {count:rows.length};
-  }
-  async function restoreCloudToLocal(){
-    if(!state.supabase||!state.session)throw Error('Entre na sua conta Doos antes de sincronizar.');
-    const {data,error}=await state.supabase.from('doos_records').select('id,collection,data,updated_at').eq('owner_id',state.session.user.id);
-    if(error)throw error;
-    let added=0,updated=0;
-    restoringCloud=true;
-    try{
-      for(const row of data||[]){
-        const localId=row.data?.local_id;
-        if(localId==null)continue;
-        const collection=row.collection==='files'?'files':row.collection==='tasks'?'tasks':'meta';
-        if(row.data?.deleted){
-          if(collection==='meta')await store('meta','readwrite',s=>s.delete(localId));
-          else await store(collection,'readwrite',s=>s.delete(localId));
-          continue;
-        }
-        const payload=row.data?.payload;
-        if(!payload)continue;
-        if(localId==='__local_storage__'&&collection==='meta'){
-          const cloudTime=Date.parse(row.updated_at||0)||0;
-          const localTime=Number(localStorage.getItem('__doos_cloud_state_updated')||0);
-          if(cloudTime>localTime){
-            const values=payload.value||{};
-            for(const [key,value] of Object.entries(values)){
-              if(key.startsWith('sb-')||key.includes('auth-token')||key==='__doos_cloud_state_updated')continue;
-              if(localStorage.getItem(key)!==value)Storage.prototype.__doosOriginalSetItem.call(localStorage,key,value);
-            }
-            Storage.prototype.__doosOriginalSetItem.call(localStorage,'__doos_cloud_state_updated',String(cloudTime));
-          }
-          continue;
-        }
-        const existing=collection==='meta'
-          ? await store('meta','readonly',s=>s.get(localId))
-          : await store(collection,'readonly',s=>s.get(localId));
-        const cloudTime=Date.parse(row.updated_at||0)||0;
-        const localTime=Number(existing?.updated||0);
-        if(!existing||cloudTime>localTime){
-          let restored={...payload,updated:cloudTime||Date.now()};
-          if(collection==='files'&&row.data?.storage_path){
-            const {data:blob,error:downloadError}=await state.supabase.storage.from('doos-user-files').download(row.data.storage_path);
-            if(downloadError)throw new Error('Falha ao baixar '+(payload.name||'arquivo')+': '+downloadError.message);
-            restored.blob=blob;
-          }
-          if(collection==='meta')await store('meta','readwrite',s=>s.put(restored));
-          else await store(collection,'readwrite',s=>s.put(restored));
-          if(existing)updated++;else added++;
-        }
-      }
-    }finally{restoringCloud=false;}
-    if(localStorage.getItem('doos_theme')){state.settings.theme=localStorage.getItem('doos_theme');applyTheme();}
-    return {added,updated};
-  }
-  async function runCloudSync(){
-    if(cloudSyncRunning||!state.session||!state.supabase){cloudSyncAgain=true;return;}
-    cloudSyncRunning=true;cloudSyncAgain=false;
-    try{
-      await restoreCloudToLocal();
-      await syncLocalToCloud();
-      const status=$('#cloud-sync-status');
-      if(status)status.textContent='☁️ Sincronizado automaticamente • '+new Date().toLocaleTimeString('pt-BR');
-    }catch(err){
-      console.warn('Doos cloud sync:',err);
-      const status=$('#cloud-sync-status');
-      if(status)status.textContent='Sincronização pendente: '+(err.message||'verifique sua conexão');
-    }finally{
-      cloudSyncRunning=false;
-      if(cloudSyncAgain){cloudSyncAgain=false;scheduleCloudSync();}
-    }
-  }
-  async function startCloudSync(){
-    if(!state.session||!state.supabase)return;
-    await restoreCloudToLocal().catch(err=>console.warn('Doos cloud restore:',err));
-    await syncLocalToCloud().catch(err=>console.warn('Doos cloud upload:',err));
-    clearInterval(startCloudSync.timer);
-    startCloudSync.timer=setInterval(()=>runCloudSync(),30000);
-    window.addEventListener('online',scheduleCloudSync);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)runCloudSync();});
-  }
   function settings(root){
-    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento e backup</h3><p id="storage-status">Verificando…</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label></section><section class="settings-card"><h3>☁️ Sincronização com Supabase</h3><p id="cloud-sync-status" class="muted">Verificando conexão…</p><div class="toolbar"><button id="cloud-upload">Enviar dados deste dispositivo</button><button id="cloud-download">Baixar dados da nuvem</button></div><p class="muted">A sincronização automática mantém arquivos, tarefas, configurações, notas, contatos, calendário, preferências e demais registros compatíveis atualizados entre dispositivos. O backup manual continua disponível como proteção adicional.</p></section><section class="settings-card"><h3>Desempenho</h3><p>Sem bibliotecas externas, animações reduzidas e carregamento de aplicativos sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section><section class="settings-card"><h3>Privacidade</h3><p>Seus dados são mantidos neste dispositivo e sincronizados automaticamente com sua conta na nuvem. O cofre mantém os dados criptografados antes da sincronização.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section>';
+    root.innerHTML='<h2>Preferências</h2><section class="settings-card"><h3>Aparência</h3><label>Tema <select id="theme"><option value="dark">Escuro</option><option value="light">Claro</option></select></label><p class="muted">O tema é aplicado sem recarregar o sistema.</p></section><section class="settings-card"><h3>Armazenamento local e backup</h3><p id="storage-status">IndexedDB disponível neste dispositivo.</p><button id="backup">Exportar backup</button><label class="button">Restaurar backup<input id="restore" type="file" accept="application/json" hidden></label><p class="muted">Os dados ficam neste navegador e neste dispositivo. Exporte backups regularmente para transferir seus dados.</p></section><section class="settings-card"><h3>Privacidade e modo offline</h3><p>O Doos funciona sem conta e sem sincronização em nuvem. Seus arquivos e configurações permanecem armazenados localmente.</p><button class="danger" id="clear-data">Apagar todos os dados locais</button></section><section class="settings-card"><h3>Desempenho</h3><p>Aplicativos locais e carregamento sob demanda.</p><p class="muted">Navegador: '+escapeHTML(navigator.userAgentData?.platform||navigator.platform||'não identificado')+'</p></section>';
     $('#theme',root).value=state.settings.theme;$('#theme',root).onchange=e=>{state.settings.theme=e.target.value;localStorage.setItem('doos_theme',e.target.value);applyTheme();};
     $('#backup',root).onclick=backup;$('#restore',root).onchange=restoreBackup;
-    const cloudStatus=$('#cloud-sync-status',root);
-    if(state.session){cloudStatus.textContent='Conectado como '+(state.session.user.email||'usuário Doos')+'. Sincronização automática ativa.';}
-    else{cloudStatus.textContent='Entre na sua conta Doos para usar a nuvem.';}
-    $('#cloud-upload',root).onclick=async()=>{const b=$('#cloud-upload',root);b.disabled=true;cloudStatus.textContent='Enviando dados…';try{const result=await syncLocalToCloud();cloudStatus.textContent=result.count+' registros enviados/atualizados, incluindo arquivos e imagens.';notify('Envio para a nuvem concluído.');}catch(err){cloudStatus.textContent='Falha no envio: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};
-    $('#cloud-download',root).onclick=async()=>{const b=$('#cloud-download',root);b.disabled=true;cloudStatus.textContent='Consultando a nuvem…';try{const result=await restoreCloudToLocal();cloudStatus.textContent=result.added+' registros novos adicionados. Os dados locais existentes foram preservados.';notify('Download da nuvem concluído. Feche e reabra os aplicativos para atualizar as listas.');}catch(err){cloudStatus.textContent='Falha no download: '+(err.message||'erro desconhecido');}finally{b.disabled=false;}};$('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
+    $('#clear-data',root).onclick=async()=>{if(confirm('Apagar arquivos e tarefas locais? Esta ação não pode ser desfeita. Exporte um backup antes.')){for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);await seedFiles();notify('Arquivos e tarefas apagados.');}};
   }
   function about(root){root.innerHTML='<div class="about"><div class="about-logo">DOOS</div><h2>Doos OS 2.0</h2><p>Desktop web leve, feito com HTML, CSS e JavaScript puro.</p><p>Aplicativos locais • IndexedDB • PWA • Sem dependências externas</p><p class="muted">Não substitui um sistema operacional nativo e não executa programas .exe.</p></div>';}
 
@@ -894,220 +631,25 @@
   function musicApp(root,id){
     let tracks=[],current=-1,shuffle=false,repeat=false,loading=false;
     const MAX_TRACK_SIZE=50*1024*1024;
-    root.innerHTML='<div class="music-player spotify-player"><header class="music-topline"><div class="music-brand"><span class="music-brand-mark">♫</span><div><span class="music-kicker">DOOS SOUND</span><h2>Música para acompanhar você</h2></div></div><label class="music-add">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label></header><div class="music-workspace"><aside class="music-sidebar"><div class="music-side-card"><span class="music-side-icon">⌂</span><strong>Sua biblioteca</strong><small>Suas músicas pessoais</small></div><div class="music-side-note"><span class="music-kicker">DOOS SOUND</span><p>Seu espaço para ouvir suas músicas favoritas.</p><span class="music-side-lock">🔒 Biblioteca privada</span></div></aside><main class="music-main"><section class="music-feature"><div class="music-feature-copy"><span class="music-kicker">SUA COLEÇÃO</span><h3>Suas músicas,<br>do seu jeito.</h3><p>Ouça suas faixas salvas na nuvem em qualquer dispositivo.</p><span id="music-cloud-status" class="music-cloud-status">Conectando à biblioteca…</span></div><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">NA SUA BIBLIOTECA</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><div class="music-library-actions"><label class="music-search"><span>⌕</span><input id="music-search" type="search" placeholder="Buscar músicas…" autocomplete="off"></label><button id="music-refresh" class="music-refresh" title="Atualizar biblioteca">↻</button></div></div><div class="music-list" id="music-list"><div class="music-empty">♫<strong>Carregando biblioteca…</strong></div></div></section></main></div><footer class="music-playerbar"><div class="music-playing-info"><div class="music-mini-art">♫</div><div><strong id="music-title">Nenhuma faixa selecionada</strong><small id="music-subtitle">Escolha uma música da biblioteca</small></div></div><div class="music-player-center"><div class="music-main-controls"><button id="music-shuffle" title="Aleatório" aria-label="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir" aria-label="Repetir">↻</button></div><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0" aria-label="Posição da música"><span id="music-duration">0:00</span></div></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Volume"><span>◗</span></div></footer><p class="music-privacy">🔒 Seus arquivos são privados e vinculados à sua conta Doos.</p><audio id="music-audio" preload="metadata"></audio></div>';
+    root.innerHTML='<div class="music-player spotify-player"><header class="music-topline"><div class="music-brand"><span class="music-brand-mark">♫</span><div><span class="music-kicker">DOOS SOUND</span><h2>Música para acompanhar você</h2></div></div><label class="music-add">＋ Adicionar músicas<input id="music-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label></header><div class="music-workspace"><aside class="music-sidebar"><div class="music-side-card"><span class="music-side-icon">⌂</span><strong>Sua biblioteca</strong><small>Armazenada neste dispositivo</small></div><div class="music-side-note"><span class="music-kicker">DOOS SOUND</span><p>Ouça suas músicas mesmo sem internet.</p><span class="music-side-lock">● Biblioteca local</span></div></aside><main class="music-main"><section class="music-feature"><div class="music-feature-copy"><span class="music-kicker">SUA COLEÇÃO</span><h3>Suas músicas,<br>do seu jeito.</h3><p>Suas faixas ficam salvas neste dispositivo.</p><span id="music-cloud-status" class="music-cloud-status">Biblioteca local</span></div><div class="music-art" id="music-art"><div class="music-vinyl"><span>✦</span></div><div class="music-equalizer" id="music-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></section><section class="music-library"><div class="music-library-head"><div><span class="music-kicker">NA SUA BIBLIOTECA</span><h3>Suas faixas <small id="music-count">0 músicas</small></h3></div><div class="music-library-actions"><label class="music-search"><span>⌕</span><input id="music-search" type="search" placeholder="Buscar músicas…" autocomplete="off"></label><button id="music-refresh" class="music-refresh" title="Atualizar biblioteca">↻</button></div></div><div class="music-list" id="music-list"></div></section></main></div><footer class="music-playerbar"><div class="music-playing-info"><div class="music-mini-art">♫</div><div><strong id="music-title">Nenhuma faixa selecionada</strong><small id="music-subtitle">Escolha uma música da biblioteca</small></div></div><div class="music-player-center"><div class="music-main-controls"><button id="music-shuffle" title="Aleatório">⤨</button><button id="music-prev" title="Anterior">⏮</button><button id="music-play" class="music-play" title="Reproduzir">▶</button><button id="music-next" title="Próxima">⏭</button><button id="music-repeat" title="Repetir">↻</button></div><div class="music-progress"><span id="music-current-time">0:00</span><input id="music-seek" type="range" min="0" max="1000" value="0"><span id="music-duration">0:00</span></div></div><div class="music-volume"><span>◖</span><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.85"><span>◗</span></div></footer><p class="music-privacy">Arquivos e capas armazenados somente neste dispositivo.</p><audio id="music-audio" preload="metadata"></audio></div>';
     const audio=$('#music-audio',root),list=$('#music-list',root),seek=$('#music-seek',root),status=$('#music-cloud-status',root);
-    bindDoosMediaSession(audio,()=>tracks[current]?.name||'Doos Sound',()=>nextTrack(),()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);},{artist:'Doos OS • Biblioteca musical',album:'Doos Sound'});
-    const fmt=value=>{if(!Number.isFinite(value))return '0:00';const n=Math.max(0,Math.floor(value));return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');};
-    function cleanup(){audio.pause();audio.removeAttribute('src');audio.load();clearDoosMediaSession(audio);}
+    bindDoosMediaSession(audio,()=>tracks[current]?.name||'Doos Sound',()=>nextTrack(),()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);},{artist:'Doos OS',album:'Doos Sound'});
+    const fmt=v=>Number.isFinite(v)?Math.floor(v/60)+':'+String(Math.floor(v%60)).padStart(2,'0'):'0:00';
+    function cleanup(){audio.pause();audio.removeAttribute('src');audio.load();tracks.forEach(t=>{URL.revokeObjectURL(t.url);if(t.cover_url)URL.revokeObjectURL(t.cover_url);});clearDoosMediaSession(audio);}
     state.windows.get(id).cleanup=cleanup;
-    function draw(){
-      list.replaceChildren();
-      $('#music-count',root).textContent=tracks.length+' '+(tracks.length===1?'música':'músicas');
-      const query=($('#music-search',root)?.value||'').trim().toLocaleLowerCase('pt-BR');
-      const visible=tracks.map((track,index)=>({track,index})).filter(x=>x.track.name.toLocaleLowerCase('pt-BR').includes(query));
-      if(!tracks.length){const empty=document.createElement('div');empty.className='music-empty';empty.innerHTML='♫<strong>Sua biblioteca está vazia</strong><span>Use “Adicionar músicas” para enviar suas faixas.</span>';list.append(empty);return;}
-      if(!visible.length){const empty=document.createElement('div');empty.className='music-empty';empty.innerHTML='⌕<strong>Nenhuma música encontrada</strong><span>Tente outro nome ou termo de busca.</span>';list.append(empty);return;}
-      visible.forEach(({track:t,index:i})=>{
-        const row=document.createElement('div');row.className='music-track'+(i===current?' active':'');
-        const playButton=document.createElement('button');playButton.type='button';playButton.className='music-track-play';playButton.setAttribute('aria-label','Reproduzir '+t.name);
-        const cover=document.createElement('span');cover.className='music-track-cover';cover.textContent='♫';if(t.cover_url)cover.style.backgroundImage='url("'+t.cover_url+'")';
-        const num=document.createElement('span');num.className='music-track-num';num.textContent=i===current&&!audio.paused?'♫':String(i+1).padStart(2,'0');
-        const name=document.createElement('strong');name.textContent=t.name.replace(/\\.[^.]+$/,'');
-        const tag=document.createElement('small');tag.textContent=i===current&&!audio.paused?'TOCANDO AGORA':(t.size_bytes/1048576).toFixed(1)+' MB';
-        playButton.append(cover,num,name,tag);playButton.onclick=()=>play(i);
-        const actions=document.createElement('div');actions.className='music-track-actions';
-        const edit=document.createElement('button');edit.type='button';edit.className='music-edit';edit.textContent='✎';edit.title='Editar nome da música';edit.setAttribute('aria-label','Editar nome de '+t.name);edit.onclick=()=>renameTrack(t);
-        const coverEdit=document.createElement('button');coverEdit.type='button';coverEdit.className='music-edit';coverEdit.textContent='▧';coverEdit.title='Adicionar ou trocar capa';coverEdit.setAttribute('aria-label','Adicionar ou trocar capa de '+t.name);coverEdit.onclick=()=>chooseCover(t);
-        const remove=document.createElement('button');remove.type='button';remove.className='music-clear';remove.textContent='•••';remove.title='Excluir música';remove.setAttribute('aria-label','Excluir '+t.name);remove.onclick=()=>removeTrack(t);
-        actions.append(coverEdit,edit,remove);row.append(playButton,actions);list.append(row);
-      });
-    }
-    async function play(index){
-      if(!tracks.length)return notify('Sua biblioteca está vazia.');
-      current=(index+tracks.length)%tracks.length;
-      status.textContent='Preparando reprodução segura…';
-      const {data,error}=await state.supabase.storage.from('doos-music').createSignedUrl(tracks[current].storage_path,3600);
-      if(error){status.textContent='Não foi possível abrir a faixa.';return notify(error.message);}
-      audio.src=data.signedUrl;audio.load();
-      $('#music-title',root).textContent=tracks[current].name.replace(/\\.[^.]+$/,'');
-      applyCurrentCover(tracks[current]);
-      $('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • Biblioteca na nuvem';
-      $('#music-art',root).classList.add('playing');
-      audio.play().then(()=>{status.textContent='Biblioteca conectada • reprodução pela nuvem';}).catch(()=>notify('O navegador bloqueou a reprodução. Toque em reproduzir.'));
-      draw();
-    }
-    async function loadTracks(){
-      if(!state.supabase||!state.session){status.textContent='Entre na sua conta Doos para acessar sua biblioteca na nuvem.';tracks=[];draw();return;}
-      status.textContent='Carregando suas músicas…';
-      const {data,error}=await state.supabase.from('doos_music_tracks').select('*').order('created_at',{ascending:true});
-      if(error){status.textContent='Biblioteca ainda não configurada. Execute supabase/music-library.sql no Supabase.';tracks=[];draw();return;}
-      const playingId=current>=0?tracks[current]?.id:null;
-      tracks=await Promise.all((data||[]).map(async track=>{if(!track.cover_path)return {...track,cover_url:''};const {data:cover}=await state.supabase.storage.from('doos-music-covers').createSignedUrl(track.cover_path,3600);return {...track,cover_url:cover?.signedUrl||''};}));current=playingId?tracks.findIndex(t=>t.id===playingId):-1;
-      status.textContent='Biblioteca conectada • capas privadas';
-      draw();
-    }
-    $('#music-files',root).onchange=async e=>{
-      const files=[...e.target.files];e.target.value='';
-      if(!files.length||loading)return;
-      if(!state.supabase||!state.session)return notify('Entre na sua conta Doos para enviar músicas.');
-      loading=true;let sent=0,failed=0;
-      for(const file of files){
-        if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name)){failed++;continue;}
-        if(file.size===0||file.size>MAX_TRACK_SIZE){notify(file.name+' ignorada: limite de 50 MB por música.');failed++;continue;}
-        const trackId=crypto.randomUUID(),ext=(file.name.match(/\.([a-z0-9]{2,5})$/i)||[])[1]||'audio';
-        const path=state.session.user.id+'/'+trackId+'.'+ext.toLowerCase();
-        status.textContent='Enviando '+file.name+' ('+(sent+1)+' de '+files.length+')…';
-        const {error:uploadError}=await state.supabase.storage.from('doos-music').upload(path,file,{upsert:false,contentType:file.type||'application/octet-stream'});
-        if(uploadError){failed++;notify('Falha ao enviar '+file.name+': '+uploadError.message);continue;}
-        const {error:rowError}=await state.supabase.from('doos_music_tracks').insert({id:trackId,owner_id:state.session.user.id,name:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size,storage_path:path});
-        if(rowError){await state.supabase.storage.from('doos-music').remove([path]);failed++;notify('Falha ao salvar '+file.name+': '+rowError.message);continue;}
-        sent++;
-      }
-      loading=false;await loadTracks();
-      if(sent)notify(sent+' música(s) enviada(s) para a nuvem.');
-      if(failed)status.textContent+=' • '+failed+' arquivo(s) não enviado(s)';
-    };
-    async function chooseCover(track){
-      const picker=document.createElement('input');picker.type='file';picker.accept='image/jpeg,image/png,image/webp';picker.click();
-      picker.onchange=async()=>{const file=picker.files?.[0];if(!file)return;
-        if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)return notify('Escolha uma imagem JPG, PNG ou WebP de até 5 MB.');
-        const ext=({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp' })[file.type];
-        const path=state.session.user.id+'/'+track.id+'.'+ext;
-        const {error:uploadError}=await state.supabase.storage.from('doos-music-covers').upload(path,file,{upsert:true,contentType:file.type});
-        if(uploadError)return notify('Não foi possível enviar a capa: '+uploadError.message);
-        const {error}=await state.supabase.from('doos_music_tracks').update({cover_path:path}).eq('id',track.id);
-        if(error)return notify('Imagem enviada, mas não foi possível vincular a capa. Execute o SQL atualizado no Supabase: '+error.message);
-        track.cover_path=path;const {data}=await state.supabase.storage.from('doos-music-covers').createSignedUrl(path,3600);track.cover_url=data?.signedUrl||'';
-        if(tracks[current]?.id===track.id)applyCurrentCover(track);
-        draw();notify('Capa da música atualizada.');
-      };
-    }
-    function applyCurrentCover(track){
-      const art=$('#music-art',root),mini=$('.music-mini-art',root);
-      [art,mini].forEach(el=>{if(!el)return;el.style.backgroundImage=track.cover_url?'url("'+track.cover_url+'")':'';el.classList.toggle('has-cover',!!track.cover_url);});
-    }
-    async function renameTrack(track){
-      const currentName=track.name.replace(/\\.[^.]+$/,'');
-      const nextName=prompt('Digite o nome que deseja mostrar para esta música:',currentName);
-      if(nextName===null)return;
-      const clean=nextName.trim();
-      if(!clean)return notify('O nome da música não pode ficar vazio.');
-      const {error}=await state.supabase.from('doos_music_tracks').update({name:clean}).eq('id',track.id);
-      if(error)return notify('Não foi possível salvar o nome. A atualização da biblioteca pode precisar ser habilitada no Supabase: '+error.message);
-      track.name=clean;
-      if(tracks[current]?.id===track.id)$('#music-title',root).textContent=clean;
-      draw();notify('Nome da música atualizado.');
-    }
-    async function removeTrack(track){
-      if(!confirm('Excluir “'+track.name+'” da biblioteca na nuvem? Essa ação também remove o arquivo do servidor.'))return;
-      const {error:storageError}=await state.supabase.storage.from('doos-music').remove([track.storage_path]);
-      if(storageError)return notify('Não foi possível excluir o arquivo: '+storageError.message);
-      const {error}=await state.supabase.from('doos_music_tracks').delete().eq('id',track.id);
-      if(error)return notify('Arquivo removido, mas não foi possível atualizar a lista: '+error.message);
-      if(current>=0&&tracks[current]?.id===track.id){audio.pause();audio.removeAttribute('src');audio.load();current=-1;$('#music-title',root).textContent='Nenhuma faixa selecionada';$('#music-subtitle',root).textContent='Escolha outra música da biblioteca';}
-      await loadTracks();notify('Música excluída da nuvem.');
-    }
-    $('#music-play',root).onclick=()=>{if(!tracks.length)return notify('Adicione músicas primeiro.');if(audio.paused){if(current<0)play(0);else audio.play().catch(()=>notify('Não foi possível iniciar a reprodução.'));}else audio.pause();};
-    $('#music-prev',root).onclick=()=>{if(audio.currentTime>3)audio.currentTime=0;else if(tracks.length)play(current-1);};
-    $('#music-next',root).onclick=()=>nextTrack();
-    $('#music-shuffle',root).onclick=()=>{shuffle=!shuffle;$('#music-shuffle',root).classList.toggle('enabled',shuffle);};
-    $('#music-repeat',root).onclick=()=>{repeat=!repeat;$('#music-repeat',root).classList.toggle('enabled',repeat);};
-    $('#music-search',root).oninput=draw;
-    $('#music-refresh',root).onclick=loadTracks;
-    function nextTrack(){if(!tracks.length)return;if(shuffle&&tracks.length>1){let n=current;while(n===current)n=Math.floor(Math.random()*tracks.length);play(n);}else if(current<tracks.length-1)play(current+1);else if(repeat)play(0);else{audio.pause();audio.currentTime=0;}}
-    audio.onended=()=>{if(repeat)audio.currentTime=0;else nextTrack();};
-    audio.onplay=()=>{$('#music-play',root).textContent='Ⅱ';$('#music-art',root).classList.add('playing');draw();};
-    audio.onpause=()=>{$('#music-play',root).textContent='▶';$('#music-art',root).classList.remove('playing');draw();};
-    audio.ontimeupdate=()=>{if(!audio.duration)return;seek.value=String(Math.round(audio.currentTime/audio.duration*1000));$('#music-current-time',root).textContent=fmt(audio.currentTime);$('#music-duration',root).textContent=fmt(audio.duration);};
-    audio.onloadedmetadata=()=>{$('#music-duration',root).textContent=fmt(audio.duration);};
-    seek.oninput=()=>{if(audio.duration)audio.currentTime=(Number(seek.value)/1000)*audio.duration;};
-    $('#music-volume',root).oninput=e=>{audio.volume=Number(e.target.value);};
-    audio.volume=.85;draw();loadTracks();
+    function draw(){list.replaceChildren();$('#music-count',root).textContent=tracks.length+' músicas';const q=$('#music-search',root).value.trim().toLowerCase();const visible=tracks.map((track,index)=>({track,index})).filter(x=>x.track.name.toLowerCase().includes(q));if(!visible.length){const e=document.createElement('div');e.className='music-empty';e.innerHTML='♫<strong>'+(tracks.length?'Nenhuma música encontrada':'Sua biblioteca está vazia')+'</strong><span>Use “Adicionar músicas” para selecionar arquivos do dispositivo.</span>';list.append(e);return;}visible.forEach(({track:t,index:i})=>{const row=document.createElement('div');row.className='music-track'+(i===current?' active':'');const playBtn=document.createElement('button');playBtn.className='music-track-play';playBtn.type='button';const cover=document.createElement('span');cover.className='music-track-cover';cover.textContent='♫';if(t.cover_url)cover.style.backgroundImage='url("'+t.cover_url+'")';const num=document.createElement('span');num.className='music-track-num';num.textContent=String(i+1).padStart(2,'0');const name=document.createElement('strong');name.textContent=t.name.replace(/\\.[^.]+$/,'');const tag=document.createElement('small');tag.textContent=(t.size_bytes/1048576).toFixed(1)+' MB';playBtn.append(cover,num,name,tag);playBtn.onclick=()=>play(i);const actions=document.createElement('div');actions.className='music-track-actions';const edit=document.createElement('button');edit.className='music-edit';edit.textContent='✎';edit.title='Editar nome';edit.onclick=()=>renameTrack(t);const cap=document.createElement('button');cap.className='music-edit';cap.textContent='▧';cap.title='Trocar capa';cap.onclick=()=>chooseCover(t);const delBtn=document.createElement('button');delBtn.className='music-clear';delBtn.textContent='•••';delBtn.title='Excluir música';delBtn.onclick=()=>removeTrack(t);actions.append(cap,edit,delBtn);row.append(playBtn,actions);list.append(row);});}
+    async function loadTracks(){const old=tracks[current]?.id;tracks=(await all('music')).map(t=>({...t,url:URL.createObjectURL(t.blob),cover_url:t.coverBlob?URL.createObjectURL(t.coverBlob):''}));current=old?tracks.findIndex(t=>t.id===old):-1;status.textContent='Biblioteca local • modo offline';draw();}
+    function applyCover(t){[ $('#music-art',root),$('.music-mini-art',root)].forEach(el=>{if(el){el.style.backgroundImage=t.cover_url?'url("'+t.cover_url+'")':'';el.classList.toggle('has-cover',!!t.cover_url);}});}
+    async function play(i){if(!tracks.length)return;current=(i+tracks.length)%tracks.length;const t=tracks[current];audio.src=t.url;audio.load();$('#music-title',root).textContent=t.name;$('#music-subtitle',root).textContent='Faixa '+(current+1)+' de '+tracks.length+' • local';applyCover(t);audio.play().catch(()=>notify('Não foi possível iniciar a reprodução.'));draw();}
+    async function chooseCover(t){const p=document.createElement('input');p.type='file';p.accept='image/jpeg,image/png,image/webp';p.onchange=async()=>{const f=p.files?.[0];if(!f)return;if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>5*1024*1024)return notify('Imagem JPG, PNG ou WebP de até 5 MB.');const r=await store('music','readonly',x=>x.get(t.id));r.coverBlob=f;await put('music',r);await loadTracks();const i=tracks.findIndex(x=>x.id===t.id);if(i>=0&&i===current)applyCover(tracks[i]);notify('Capa salva localmente.');};p.click();}
+    async function renameTrack(t){const v=prompt('Nome da música:',t.name.replace(/\\.[^.]+$/,''));if(v===null)return;const r=await store('music','readonly',x=>x.get(t.id));if(!v.trim())return notify('Informe um nome.');r.name=v.trim();await put('music',r);await loadTracks();if(tracks[current]?.id===t.id)$('#music-title',root).textContent=r.name;}
+    async function removeTrack(t){if(!confirm('Excluir “'+t.name+'” deste dispositivo?'))return;if(tracks[current]?.id===t.id){audio.pause();audio.removeAttribute('src');current=-1;}await store('music','readwrite',x=>x.delete(t.id));await loadTracks();notify('Música excluída.');}
+    function nextTrack(){if(!tracks.length)return;let n=shuffle?Math.floor(Math.random()*tracks.length):current+1;if(n>=tracks.length)n=repeat?0:-1;if(n>=0)play(n);else audio.pause();}
+    $('#music-files',root).onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(loading)return;loading=true;let ok=0;for(const f of fs){if((!f.type.startsWith('audio/')&&!/\\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(f.name))||!f.size||f.size>MAX_TRACK_SIZE){notify('Arquivo inválido ou maior que 50 MB: '+f.name);continue;}await put('music',{id:uid(),name:f.name,mime_type:f.type,size_bytes:f.size,blob:f,coverBlob:null});ok++;}loading=false;await loadTracks();if(ok)notify(ok+' música(s) salva(s) neste dispositivo.');};
+    audio.addEventListener('ended',nextTrack);audio.addEventListener('play',()=>{$('#music-play',root).textContent='⏸';draw();});audio.addEventListener('pause',()=>{$('#music-play',root).textContent='▶';draw();});audio.addEventListener('timeupdate',()=>{if(Number.isFinite(audio.duration)){seek.value=String(audio.currentTime/audio.duration*1000||0);$('#music-current-time',root).textContent=fmt(audio.currentTime);$('#music-duration',root).textContent=fmt(audio.duration);}});
+    seek.oninput=()=>{if(Number.isFinite(audio.duration))audio.currentTime=Number(seek.value)/1000*audio.duration;};$('#music-volume',root).oninput=e=>audio.volume=Number(e.target.value);
+    $('#music-play',root).onclick=()=>{if(audio.paused){if(current<0)play(0);else audio.play().catch(()=>{});}else audio.pause();};$('#music-prev',root).onclick=()=>{if(audio.currentTime>3)audio.currentTime=0;else play(current-1);};$('#music-next',root).onclick=nextTrack;$('#music-shuffle',root).onclick=()=>{shuffle=!shuffle;$('#music-shuffle',root).classList.toggle('enabled',shuffle);};$('#music-repeat',root).onclick=()=>{repeat=!repeat;$('#music-repeat',root).classList.toggle('enabled',repeat);};$('#music-search',root).oninput=draw;$('#music-refresh',root).onclick=loadTracks;loadTracks().catch(e=>status.textContent='Erro ao abrir biblioteca: '+e.message);
   }
-  async function notificationsApp(root){
-    let items=await readMeta('notification-items',[]);
-    root.innerHTML='<div class="toolbar"><button id="notif-read">Marcar todas como lidas</button><button id="notif-clear" class="danger">Limpar histórico</button></div><div id="notif-list" class="notification-list"></div><p class="muted">Notificações do próprio Doos, armazenadas neste dispositivo.</p>';
-    function draw(){const list=$('#notif-list',root);list.replaceChildren();if(!items.length){list.textContent='Você está em dia. Nenhuma notificação.';return;}items.forEach(n=>{const card=document.createElement('article');card.className='notification-card'+(n.read?' read':'');const title=document.createElement('strong');title.textContent=n.title;const msg=document.createElement('p');msg.textContent=n.message;const time=document.createElement('small');time.textContent=new Date(n.time).toLocaleString('pt-BR');const mark=document.createElement('button');mark.textContent=n.read?'Lida':'Marcar lida';mark.onclick=async()=>{n.read=true;await writeMeta('notification-items',items);draw();};card.append(title,msg,time,mark);list.append(card);});}
-    $('#notif-read',root).onclick=async()=>{items.forEach(n=>n.read=true);await writeMeta('notification-items',items);draw();};$('#notif-clear',root).onclick=async()=>{if(confirm('Limpar todas as notificações?')){items=[];await writeMeta('notification-items',items);draw();}};draw();
-  }
-
-  async function doosAI(root,id){
-    const endpointKey='doos_ai_endpoint_v2';
-    const defaultEndpoint='https://doos-ai-api.vercel.app/api/chat';
-    let endpoint=localStorage.getItem(endpointKey)||defaultEndpoint;
-    let history=await readMeta('doos-ai-history',[]);
-    let busy=false;
-    root.innerHTML='<div class="ai-shell"><header class="ai-head"><div class="ai-orb">✦</div><div class="ai-heading"><strong>DOOS AI</strong><small>Assistente pessoal do sistema</small></div><span class="ai-mode" id="ai-mode">◉ HÍBRIDO • pronto</span><button id="ai-settings" title="Configurar conexão">⚙</button></header><div class="ai-capabilities"><span>✦ Híbrido</span><span>⌁ Ações locais</span><span>◉ Privacidade</span></div><section id="ai-messages" class="ai-messages" aria-live="polite"></section><div class="ai-suggestions"><button data-prompt="O que você consegue fazer no Doos?">O que você faz?</button><button data-prompt="Liste minhas tarefas pendentes.">Minhas tarefas</button><button data-prompt="Me ajude a organizar meu dia.">Organizar meu dia</button><button data-prompt="Explique como funciona o modo híbrido.">Modo híbrido</button></div><form id="ai-form" class="ai-compose"><button type="button" id="ai-mic" title="Falar">🎙</button><textarea id="ai-input" rows="1" maxlength="4000" placeholder="Converse com o Doos AI…" required></textarea><button class="primary" id="ai-send">➤</button></form><p class="ai-foot">Híbrido: ações locais no Doos + inteligência online quando conectada. Perguntas são enviadas ao serviço Doos AI.</p></div>';
-    const messages=$('#ai-messages',root);
-    function addMessage(role,content,save=true){const item=document.createElement('article');item.className='ai-message '+role;const label=document.createElement('small');label.textContent=role==='user'?'VOCÊ':'DOOS AI';const text=document.createElement('p');text.textContent=content;item.append(label,text);messages.append(item);messages.scrollTop=messages.scrollHeight;if(save){history.push({role,content});history=history.slice(-24);writeMeta('doos-ai-history',history).catch(()=>{});}}
-    function paintHistory(){messages.replaceChildren();if(!history.length){addMessage('assistant','Olá! Sou o Doos AI. Posso conversar, ajudar com tarefas e abrir aplicativos. Se a internet cair, continuo funcionando no modo local.',false);return;}history.forEach(m=>addMessage(m.role,m.content,false));}
-    function setMode(text){$('#ai-mode',root).textContent=text;}
-    async function localAgent(text){
-      const q=text.toLowerCase().trim();
-      const appMap=[['calculadora','calculator'],['arquivos','explorer'],['explorador','explorer'],['notas','notepad'],['bloco de notas','notepad'],['tarefas','tasks'],['calendário','calendar'],['agenda','calendar'],['contatos','contacts'],['galeria','gallery'],['música','music'],['cofre','vault'],['planilha','spreadsheet'],['pdf','pdf'],['terminal','terminal'],['notificações','notifications'],['diagnóstico','diagnostics']];
-      const openMatch=q.match(/(?:abrir|abra|iniciar|inicie|mostrar|mostre)\\s+(?:o\\s+|a\\s+)?(.+)/);
-      if(openMatch){const found=appMap.find(([label])=>openMatch[1].includes(label));if(found){openApp(found[1]);return 'Abrindo '+found[0]+'.';}}
-
-      const createMatch=text.match(/^(?:criar|adicionar|incluir)\\s+(?:uma?\\s+)?tarefa(?:\\s*[:—-]\\s*|\\s+)(.+)$/i);
-      if(createMatch){const taskText=createMatch[1].trim();if(taskText.length<2)return 'Escreva o que devo adicionar. Exemplo: criar tarefa: pagar a conta de luz.';await put('tasks',{id:uid(),text:taskText,done:false,created:Date.now()});notifyCenter('Tarefa adicionada','A tarefa "'+taskText+'" foi salva.');return 'Pronto! Adicionei a tarefa: '+taskText+'.';}
-
-      const completeMatch=text.match(/^(?:concluir|finalizar|marcar como conclu[ií]da?)\\s+(?:a\\s+)?tarefa(?:\\s*[:—-]\\s*|\\s+)(.+)$/i);
-      if(completeMatch){const term=completeMatch[1].trim().toLowerCase();const pending=(await all('tasks')).filter(t=>!t.done);const match=pending.find(t=>t.text.toLowerCase()===term)||pending.find(t=>t.text.toLowerCase().includes(term));if(!match)return 'Não encontrei uma tarefa pendente com esse texto. Peça para listar suas tarefas para conferir o nome.';await put('tasks',{...match,done:true});notifyCenter('Tarefa concluída','"' + match.text + '" foi marcada como concluída.');return 'Tarefa concluída: '+match.text+'.';}
-
-      if((q.includes('listar')&&q.includes('tarefa'))||q.includes('minhas tarefas')){const list=(await all('tasks')).filter(t=>!t.done);return list.length?'Você tem '+list.length+' tarefa(s) pendente(s):\\n'+list.slice(0,12).map((t,i)=>(i+1)+'. '+t.text).join('\\n'):'Você não tem tarefas pendentes.';}
-
-      if(q.includes('buscar arquivo')||q.includes('procurar arquivo')||q.includes('pesquisar nos arquivos')){const list=(await all('files')).filter(x=>x.type==='file');const term=q.replace(/.*(?:chamado|nome|arquivo|por)\\s+/,'').replace(/[?!.]/g,'').trim();const matches=list.filter(x=>x.name.toLowerCase().includes(term)||(typeof x.content==='string'&&x.content.toLowerCase().includes(term)));return matches.length?'Encontrei '+matches.length+' arquivo(s):\\n'+matches.slice(0,8).map(x=>'• '+x.name).join('\\n'):'Não encontrei arquivos correspondentes. Só consigo pesquisar o conteúdo de arquivos de texto armazenados no Doos.';}
-
-      if(q.startsWith('calcular ')){try{return 'Resultado: '+evaluateMath(text.slice(9));}catch{return 'Não consegui interpretar essa conta. Exemplo: calcular 25 * 4 + 10';}}
-      if(q.includes('o que você consegue')||q.includes('o que voce consegue')||q.includes('o que você faz'))return 'Posso abrir aplicativos, criar e concluir tarefas, consultar sua lista de tarefas, pesquisar nomes e conteúdo de arquivos de texto e fazer cálculos. Online, também respondo perguntas e ajudo a planejar. Não executo comandos arbitrários nem ações destrutivas.';
-      if(q.includes('modo híbrido')||q.includes('modo hibrido'))return 'O modo híbrido combina ações locais, que funcionam sem internet e mantêm seus dados no navegador, com respostas online por uma API protegida. Comandos reconhecidos são executados localmente; perguntas gerais seguem para a IA online. Se a conexão falhar, uso os recursos locais.';
-      if(q.includes('organizar meu dia')){const tasks=(await all('tasks')).filter(t=>!t.done);const events=await readMeta('calendar-events',[]);const today=new Date().toISOString().slice(0,10);const todays=events.filter(e=>e.date===today);return 'Resumo local de hoje:\\n• '+tasks.length+' tarefa(s) pendente(s)\\n• '+todays.length+' compromisso(s) no calendário'+(todays.length?'\\n'+todays.map(e=>(e.time?e.time+' — ':'')+e.title).join('\\n'):'')+'\\n\\nPosso ajudar a montar uma ordem de prioridades.';}
-      return 'Estou no modo local, sem acesso ao modelo online neste momento. Posso abrir aplicativos, gerenciar tarefas, pesquisar arquivos de texto e fazer cálculos.';
-    }
-    function isLocalCommand(text){
-      const q=text.trim();
-      return /^(?:abrir|abra|iniciar|inicie|mostrar|mostre)\\s+/i.test(q)
-        || /^(?:criar|adicionar|incluir)\\s+(?:uma?\\s+)?tarefa(?:\\s*[:—-]|\\s+)/i.test(q)
-        || /^(?:concluir|finalizar|marcar como conclu[ií]da?)\\s+(?:a\\s+)?tarefa(?:\\s*[:—-]|\\s+)/i.test(q)
-        || /^(?:calcular\\s+)/i.test(q)
-        || /(?:minhas tarefas|listar tarefas|buscar arquivo|procurar arquivo|pesquisar nos arquivos|organizar meu dia)/i.test(q);
-    }
-    async function onlineAgent(){
-      const recent=history.slice(-12);
-      const context='Sistema: Doos OS. Aplicativos disponíveis: '+Object.keys(apps).join(', ')+'. Perfil: '+(state.user||'Usuário')+'. Não incluir dados privados automaticamente.';
-      const controller=new AbortController();
-      const timeout=setTimeout(()=>controller.abort(),60000);
-      try{
-        const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({messages:recent,context}),signal:controller.signal,cache:'no-store'});
-        const data=await response.json().catch(()=>({}));
-        if(!response.ok)throw Error(data.error||('Serviço Doos AI respondeu com HTTP '+response.status+'.'));
-        if(typeof data.text!=='string'||!data.text.trim())throw Error('A IA não retornou uma resposta.');
-        return data.text;
-      }catch(error){
-        if(error.name==='AbortError')throw Error('O serviço online demorou mais de 60 segundos para responder.');
-        throw error;
-      }finally{clearTimeout(timeout);}
-    }
-    async function send(text){
-      if(busy||!text.trim())return;busy=true;$('#ai-send',root).disabled=true;$('#ai-input',root).value='';addMessage('user',text);
-      const status=document.createElement('div');status.className='ai-thinking';status.textContent='Doos AI está pensando…';messages.append(status);messages.scrollTop=messages.scrollHeight;
-      try{
-        if(isLocalCommand(text)){setMode('⌁ HÍBRIDO • ação local');const answer=await localAgent(text);status.remove();addMessage('assistant',answer);return;}
-        if(navigator.onLine){
-          try{setMode('◉ HÍBRIDO • IA online');status.textContent='Consultando a IA online…';const answer=await onlineAgent();status.remove();addMessage('assistant',answer);return;}
-          catch(error){setMode('⚠ HÍBRIDO • contingência local');status.remove();addMessage('assistant','Não consegui acessar a IA online: '+error.message+'\n\nVou tentar ajudar com os recursos locais.');}
-        }else{setMode('● HÍBRIDO • offline');status.remove();addMessage('assistant','Você está sem conexão com a internet. Vou tentar ajudar com os recursos locais.');}
-        const answer=await localAgent(text);if(status.isConnected)status.remove();addMessage('assistant',answer);
-      }catch(error){status.remove();setMode('⚠ HÍBRIDO • erro');addMessage('assistant','Não consegui concluir: '+error.message);}
-      finally{busy=false;$('#ai-send',root).disabled=false;$('#ai-input',root).focus();}
-    }
-    $('#ai-form',root).onsubmit=e=>{e.preventDefault();send($('#ai-input',root).value);};
-    root.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>send(b.dataset.prompt));
-    $('#ai-settings',root).onclick=()=>{const next=prompt('URL do serviço Doos AI (API Vercel):',endpoint);if(next===null)return;try{const u=new URL(next);if(u.protocol!=='https:')throw Error();endpoint=u.toString();localStorage.setItem(endpointKey,endpoint);notify('Endereço do serviço salvo neste navegador.');}catch{notify('Informe uma URL HTTPS válida.');}};
-    $('#ai-mic',root).onclick=()=>{const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){notify('Reconhecimento de voz não disponível neste navegador.');return;}const rec=new Speech();rec.lang='pt-BR';rec.onresult=e=>{$('#ai-input',root).value=e.results[0][0].transcript;};rec.onerror=()=>notify('Não foi possível reconhecer a voz.');rec.start();};
-    paintHistory();
-  }
-
   function gamesApp(root,id){
     root.innerHTML=`<div class="arcade-shell">
       <div class="arcade-head"><div><span class="arcade-kicker">DOOS OS • GAME CENTER</span><h2>Doos Arcade</h2><p>Jogos leves, rápidos e totalmente locais</p></div><div class="arcade-score"><small>SESSÃO</small><strong id="arcade-total">0</strong><small>pontos</small></div></div>
@@ -1371,8 +913,8 @@
     render();clearInterval(initDesktopWidgets.timer);initDesktopWidgets.timer=setInterval(tickWidgets,1000);
   }
 
-  async function backup(){const data={format:'doos-backup',version:2,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
-  async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);if(Array.isArray(data.meta)){for(const m of await all('meta'))await del('meta',m.key);for(const m of data.meta)await put('meta',m);}notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
+  async function backup(){const data={format:'doos-backup',version:3,created:new Date().toISOString(),files:await all('files'),tasks:await all('tasks'),meta:await all('meta'),music:await all('music')};saveDownload('doos-backup-'+new Date().toISOString().slice(0,10)+'.json',new Blob([JSON.stringify(data)],{type:'application/json'}));}
+  async function restoreBackup(e){const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='doos-backup'||!Array.isArray(data.files)||!Array.isArray(data.tasks))throw Error('Formato inválido');if(!confirm('Restaurar este backup? Os arquivos e tarefas atuais serão substituídos.'))return;for(const f of await all('files'))await del('files',f.id);for(const t of await all('tasks'))await del('tasks',t.id);for(const f of data.files)await put('files',f);for(const t of data.tasks)await put('tasks',t);if(Array.isArray(data.meta)){for(const m of await all('meta'))await del('meta',m.key);for(const m of data.meta)await put('meta',m);}if(Array.isArray(data.music)){for(const m of await all('music'))await del('music',m.id);for(const m of data.music)await put('music',m);}notify('Backup restaurado.');}catch(err){notify('Não foi possível restaurar: '+err.message);}e.target.value='';}
   document.addEventListener('DOMContentLoaded',()=>{
     const landing=$('#landing'),bootScreen=$('#boot');
     const enter=()=>{if(landing)landing.hidden=true;if(bootScreen)bootScreen.hidden=false;boot();};
