@@ -100,7 +100,7 @@
     setBootStage('Preparando seu ambiente…');
     $('#boot').hidden=true;$('#login').hidden=false;$('#desktop').hidden=true;
     $('#auth-status').textContent='Modo offline: seus dados ficam neste dispositivo.';
-    $('#login-name-wrap').hidden=false;
+    const loginNameWrap=$('#login-name-wrap');if(loginNameWrap)loginNameWrap.hidden=false;
     const emailLabel=$('#login-email')?.closest('label');if(emailLabel)emailLabel.hidden=true;
     const passwordLabel=$('#login-password')?.closest('label');if(passwordLabel)passwordLabel.hidden=true;
     const modeToggle=$('#auth-mode-toggle');if(modeToggle)modeToggle.hidden=true;
