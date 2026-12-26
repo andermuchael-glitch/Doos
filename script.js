@@ -100,8 +100,11 @@
     setBootStage('Preparando seu ambiente…');
     $('#boot').hidden=true;$('#login').hidden=false;$('#desktop').hidden=true;
     $('#auth-status').textContent='Modo offline: seus dados ficam neste dispositivo.';
-    $('#login-name-wrap').hidden=false;$('#login-email').closest('label').hidden=true;$('#login-password').closest('label').hidden=true;
-    $('#auth-mode-toggle').hidden=true;$('#auth-reset').hidden=true;
+    $('#login-name-wrap').hidden=false;
+    const emailLabel=$('#login-email')?.closest('label');if(emailLabel)emailLabel.hidden=true;
+    const passwordLabel=$('#login-password')?.closest('label');if(passwordLabel)passwordLabel.hidden=true;
+    const modeToggle=$('#auth-mode-toggle');if(modeToggle)modeToggle.hidden=true;
+    const resetButton=$('#auth-reset');if(resetButton)resetButton.hidden=true;
     $('#login-form button.primary').textContent='Entrar no sistema';
     $('#login-form').addEventListener('submit',e=>{e.preventDefault();const name=$('#login-name').value.trim()||'Usuário';state.user=name.slice(0,32);localStorage.setItem('doos_user',state.user);enterDesktop({id:'local',user_metadata:{display_name:state.user}});});
     $('#start-button').addEventListener('click',()=>$('#start-menu').classList.toggle('hidden'));
